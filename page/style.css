@@ -9,11 +9,12 @@
   --bg: #0d0d0f;
   --panel: #17171b;
   --accent: #4c8dff;
-  /* Mark colours in the list: ready — green, deletion and a YouTube video —
-     red, a copy on the device — blue. The playlist stays quiet grey. */
+  /* Mark colours in the list: ready — green, a YouTube video — red, a copy on
+     the device — blue, deletion — yellow. The playlist stays quiet grey. */
   --ok: #5fcf80;
   --alert: #ff6b6b;
   --copy: #6fb8ff;
+  --warn: #f5c542;
 }
 
 * {
@@ -244,10 +245,10 @@ input {
   color: var(--muted);
 }
 
-/* The trash is the only red button in a row: a miss on it costs a record, and
-   the colour says that before the finger touches it. */
+/* The trash is the only yellow button in a row: a miss on it costs a record,
+   and the colour warns before the finger touches it. */
 #links .icon-only.trash {
-  color: var(--alert);
+  color: var(--warn);
 }
 
 /* The block of children: indentation and a line separate it from the header

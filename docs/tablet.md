@@ -153,7 +153,7 @@ A playlist expands into a list of videos with title, duration and marks:
 floppy disk — a copy already lies on the device and will play immediately, even without the computer,
 spinner — the picture is downloading, checkmark — the translation is already done and there is nothing to wait for. “Did not
 download” — try again, “new” — the video has not been prepared yet and is waiting its
-turn. Icons in the list differ by color: video and trash — red, floppy disk —
+turn. Icons in the list differ by color: video — red, trash — yellow, floppy disk —
 blue, checkmark — green, playlist — gray. The duration on the row is the one the daemon
 remembered when the link was added; a playlist has no single number, and records
 added earlier do not have it either — then the time is not shown. A single video

@@ -625,7 +625,7 @@ def test_the_language_toggles_and_size_list_hide_with_the_bar():
 
 
 def test_the_list_icons_are_told_apart_by_colour():
-    # Colour answers before the word: the check is green, the trash red, the
+    # Colour answers before the word: the check is green, the trash yellow, the
     # floppy blue, a YouTube video red, the playlist stays quiet grey.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
@@ -634,6 +634,7 @@ def test_the_list_icons_are_told_apart_by_colour():
     assert "--ok:" in root
     assert "--alert:" in root
     assert "--copy:" in root
+    assert "--warn:" in root
 
     # The icon knows whose it is: the class comes from the icon's name, not from
     # its place in the list.
@@ -651,7 +652,7 @@ def test_the_list_icons_are_told_apart_by_colour():
 
     assert colour("#links .title-icon.is-video") == "--alert"
     assert colour("#links .title-icon.is-playlist") == "--muted"
-    assert colour("#links .icon-only.trash") == "--alert"
+    assert colour("#links .icon-only.trash") == "--warn"
     assert colour("#links .state-mark.is-check") == "--ok"
     assert colour("#links .state-mark.is-disk") == "--copy"
 
