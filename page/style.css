@@ -491,16 +491,19 @@ input {
   flex: none;
 }
 
-/* The bar with the status and the title fade together with the player's own
-   controls: after the same 2.5 seconds of rest while the video is playing. The
-   frame without touches stays clean, and a touch brings the captions back. */
+/* The bar with the status, the title and the line switches fade together with
+   the player's own controls: after the same 2.5 seconds of rest while the video
+   is playing. The frame without touches stays clean, and a touch brings the
+   captions back. */
 #stage-bar,
-#title {
+#title,
+#lines {
   transition: opacity .2s ease;
 }
 
 #stage.idle #stage-bar,
-#stage.idle #title {
+#stage.idle #title,
+#stage.idle #lines {
   opacity: 0;
   pointer-events: none;
 }

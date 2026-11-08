@@ -608,6 +608,22 @@ def test_the_bar_and_the_title_hide_like_the_players_controls():
     assert re.search(r"#stage\.idle #title", css)
 
 
+def test_the_language_toggles_and_size_list_hide_with_the_bar():
+    # The RU/CNR toggles and the size list lie over the frame like the bar does:
+    # they fade after the same rest and come back on a touch. Leaving them on
+    # screen kept the toggles and the list over the picture long after
+    # everything else went.
+    css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
+
+    transitioned = re.search(r"#stage-bar,\s*#title(.*?)\{", css, re.S).group(1)
+    assert "#lines" in transitioned
+
+    idle = re.search(r"#stage\.idle #stage-bar(.*?)\{([^}]*)\}", css, re.S)
+    assert "#lines" in idle.group(1)
+    assert "opacity: 0" in idle.group(2)
+    assert "pointer-events: none" in idle.group(2)
+
+
 def test_the_list_icons_are_told_apart_by_colour():
     # Colour answers before the word: the check is green, the trash red, the
     # floppy blue, a YouTube video red, the playlist stays quiet grey.

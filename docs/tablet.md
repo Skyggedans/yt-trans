@@ -169,10 +169,11 @@ from there the row goes right without a pause: the work-progress line, **cache**
 The title takes one line and is cut off with an ellipsis when the name is long.
 The work-progress line is one, it does not lie over the frame,
 and different messages in it are separated by dots **•**: what is being prepared, in what
-language the speech is, what is wrong. The bar and the video title fade together with the native
-player controls — 2.5 seconds after the last touch, while the video is playing, —
-and come back on touch or mouse movement. On pause they are visible, as are the controls:
-there is nothing to fade then.
+language the speech is, what is wrong. The bar, the video title, the RU/CNR toggles
+and the size list fade together with the native player controls — 2.5 seconds after
+the last touch, while the video is playing, — and come back on touch or mouse
+movement. On pause they are visible, as are the controls: there is nothing to fade
+then.
 
 ## Why the video is prepared
 
