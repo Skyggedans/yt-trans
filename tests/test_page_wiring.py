@@ -559,6 +559,32 @@ def test_the_list_rereads_the_picture_state_on_the_way_back():
     assert "drawAll(knownLinks" in body
 
 
+def test_the_playlist_cards_are_reread_every_time_the_screen_is_shown():
+    # The cards promise what the daemon is doing: a clock while a translation
+    # waits, a check when it is ready. The list was read once per session, so a
+    # video queued after that read still said "new" — the viewer queued it, came
+    # back, and the card knew nothing. The screen asks again every time it is
+    # shown; the answer costs a trip to YouTube, so a redraw and a search still
+    # do not ask twice.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+
+    loader = source[source.index("async function loadVideos"):source.index("async function prefetchVideos")]
+    assert "reread" in loader
+    # Showing the screen again clears the "asked" mark; the mark itself stays
+    # for redraws and for the search.
+    assert "askedVideos.delete(link.id)" in loader
+    assert "askedVideos.has(link.id)" in loader
+
+    opened = source[source.index("function openPlaylist"):source.index("function closePlaylist")]
+    assert "loadVideos(link, reread)" in opened
+
+    # Back from the stage lands on the playlist screen, and its videos are
+    # exactly the ones the daemon has just been working on.
+    leaving = source[source.index("function leaveStage"):source.index("async function registerWorker")]
+    assert "loadVideos(link, true)" in leaving
+    assert "knownLinks.find(" in leaving
+
+
 def test_a_playlist_opens_its_own_screen():
     # A playlist is a place with children: a tile that grew in place pushed the
     # rest of the grid down, and a list inside a card is exactly what the tiles
@@ -576,8 +602,9 @@ def test_a_playlist_opens_its_own_screen():
     assert "els.home.hidden = true" in opened
     assert "els.playlistView.hidden = false" in opened
     # The videos could be unknown even with a live daemon: the tile was pressed
-    # before the prefetch answered.
-    assert "loadVideos(link)" in opened
+    # before the prefetch answered. Shown again, the screen re-reads them: see
+    # test_the_playlist_cards_are_reread_every_time_the_screen_is_shown.
+    assert "loadVideos(link, reread)" in opened
 
     closed = source[source.index("function closePlaylist"):source.index("function drawPlaylist")]
     assert "els.playlistView.hidden = true" in closed

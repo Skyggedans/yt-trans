@@ -125,10 +125,13 @@ let linksQuery = "";
 let playlistId = "";
 // Playlist videos: they are read from the device at startup and from the
 // daemon when it answers. Storing them is what lets a playlist open without
-// the daemon. `askedVideos` marks the ones the daemon was asked for in this
-// session, so a redraw or an expansion does not ask YouTube twice; a
-// connection failure is not marked — the daemon may come back. A request
-// error is remembered too, otherwise the card would stay silent.
+// the daemon. `askedVideos` marks the ones the daemon was asked for since the
+// playlist screen was last shown: a redraw and the search do not ask YouTube
+// twice, while coming back to the screen does — its cards promise what the
+// daemon is doing now, and a job could have started or finished since the
+// list was read. A connection failure is not marked — the daemon may come
+// back. A request error is remembered too, otherwise the card would stay
+// silent.
 const linkVideos = new Map();
 const askedVideos = new Set();
 const loadingVideos = new Set();
@@ -677,7 +680,7 @@ function copyTile(record) {
  * a tile that grows in place it would push the rest of the grid down, and a
  * list inside a card is exactly what the tiles left behind.
  */
-function openPlaylist(link, push = true) {
+function openPlaylist(link, push = true, reread = true) {
   if (playlistId === link.id && !els.playlistView.hidden) {
     return;
   }
@@ -696,8 +699,9 @@ function openPlaylist(link, push = true) {
 
   drawPlaylist();
   // The videos could be unknown here even with a live daemon: the tile was
-  // pressed before the prefetch answered.
-  loadVideos(link);
+  // pressed before the prefetch answered. The screen is shown — its cards are
+  // re-read even when the list was read earlier in this session.
+  loadVideos(link, reread);
 }
 
 /** Back from the playlist screen to the grid: the browser's "back" calls the same. */
@@ -797,13 +801,23 @@ async function saveVideos() {
 }
 
 /**
- * Playlist videos are requested on expansion, not on every draw: the daemon
- * goes to YouTube for the answer, and the list must not do that for nothing.
- * A daemon answer refreshes what was read before; without one the device's
- * copy stays on screen.
+ * Playlist videos are requested when the screen is shown, not on every draw:
+ * the daemon goes to YouTube for the answer, and the list must not do that for
+ * nothing. `reread` is the screen being shown again — its cards say what the
+ * daemon is doing, and a job could have started or finished since the list was
+ * read — so it forgets the "asked" mark and asks. A daemon answer refreshes
+ * what was read before; without one the device's copy stays on screen.
  */
-async function loadVideos(link) {
-  if (loadingVideos.has(link.id) || !daemonAlive || askedVideos.has(link.id)) {
+async function loadVideos(link, reread = false) {
+  if (loadingVideos.has(link.id) || !daemonAlive) {
+    return;
+  }
+
+  if (reread) {
+    askedVideos.delete(link.id);
+  }
+
+  if (askedVideos.has(link.id)) {
     return;
   }
 
@@ -1249,8 +1263,9 @@ async function openLink(id) {
   }
 
   // Looks like a playlist turned up under the "video": its screen shows the
-  // videos in place of the home grid.
-  openPlaylist(link || { id, title: data.title || "" });
+  // videos in place of the home grid. The list was read just now — asking
+  // again would be a second trip to YouTube for the same answer.
+  openPlaylist(link || { id, title: data.title || "" }, true, false);
 }
 
 // --- Stage ----------------------------------------------------------------
@@ -2409,7 +2424,24 @@ function leaveStage(message = "") {
   // at the same time ask the daemon for fresh readiness. Without the daemon
   // there is no one to ask, and the message about that matters more than the list.
   openCache()
-    .then(() => (daemonAlive ? loadLinks() : drawAll(knownLinks, message)))
+    .then(() => {
+      if (!daemonAlive) {
+        drawAll(knownLinks, message);
+
+        return;
+      }
+
+      // The playlist screen underneath shows the very videos the daemon has
+      // just been working on: the links list does not carry their marks, so the
+      // playlist's own list is asked again.
+      const link = knownLinks.find((item) => item.id === playlistId);
+
+      if (link) {
+        loadVideos(link, true);
+      }
+
+      return loadLinks();
+    })
     .catch(() => {});
 }
 
