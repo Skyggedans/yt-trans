@@ -297,6 +297,78 @@ def test_a_cover_comes_from_the_daemon_not_from_the_outside():
     assert 'addEventListener("error"' in preview
 
 
+def test_the_marks_lie_on_the_cover_not_under_the_title():
+    # The title stays under the cover on the dark strip; everything that used to
+    # sit in the row under it now lies on the picture itself: the copy and state
+    # marks in the top-left corner, the time in the bottom-left one. The dark
+    # strip keeps the title alone.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
+
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "marks," in tile
+    assert "left," in tile
+    assert "right," in tile
+
+    opened = source[source.index("function tileOpen"):source.index("function preview")]
+    assert "preview({ videoId, marks, left, right })" in opened
+    # The title is not on the picture: it stands under it, on the dark strip.
+    assert opened.index("node.append(preview(") < opened.index('name.className = "tile-title"')
+
+    preview = source[source.index("function preview"):source.index("function timeMark")]
+    assert '"preview-marks"' in preview
+    assert '"preview-left"' in preview
+    assert '"preview-right"' in preview
+
+    # The cover anchors the corners: the marks above, the time below, each
+    # pressed to its own corner of the picture. The three corners share one
+    # plate rule — position, plate and type size — and differ only in offsets.
+    assert re.search(r"\.preview \{[^}]*position: relative", css, re.S)
+    assert re.search(
+        r"\.preview-marks,\s*\.preview-left,\s*\.preview-right \{[^}]*position: absolute",
+        css,
+        re.S,
+    )
+    assert re.search(r"\.preview-marks \{[^}]*top: 6px", css, re.S)
+    assert re.search(r"\.preview-marks \{[^}]*left: 6px", css, re.S)
+    assert re.search(r"\.preview-left \{[^}]*bottom: 6px", css, re.S)
+    assert re.search(r"\.preview-left \{[^}]*left: 6px", css, re.S)
+    assert re.search(r"\.preview-right \{[^}]*bottom: 6px", css, re.S)
+    assert re.search(r"\.preview-right \{[^}]*right: 6px", css, re.S)
+
+
+def test_a_playlist_sign_stands_where_the_time_does():
+    # A playlist has no length: its sign with the number of videos takes the
+    # same bottom-left corner of the cover that a video's length takes.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+
+    assert "left = playlistMark(playlistCount(link))" in tile
+
+
+def test_a_downloaded_copy_shows_its_size_on_the_cover():
+    # The number of megabytes a copy costs on the tablet stands in the
+    # bottom-right corner: it belongs to the copy, not to the link, and it
+    # appears only where a copy actually lies.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
+
+    mark = source[source.index("function sizeMark"):source.index("function playlistMark")]
+    assert '"copy-size"' in mark
+    assert "formatBytes(" in mark
+
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "sizeMark(saved[0].size)" in tile
+
+    child = source[source.index("function videoTile"):source.index("function savedTiles")]
+    assert "sizeMark(saved.size)" in child
+
+    copy = source[source.index("function copyTile"):source.index("function openPlaylist")]
+    assert "sizeMark(record.size)" in copy
+
+    assert re.search(r"\.copy-size \{[^}]*flex: none", css, re.S)
+
+
 def test_a_playlist_tile_opens_the_children_screen():
     # A playlist is a place: pressing its tile shows the videos instead of
     # playing anything. A video tile, by contrast, plays at once.
@@ -800,10 +872,10 @@ def test_a_saved_copy_stands_as_its_own_tile():
     assert "copyMark()" in tile
     assert "trashButton(" in tile
 
-    # The title is in the pressable part, not in the marks row.
+    # The title is in the pressable part, and nowhere else: there is no row
+    # under it any more.
     assert tile.index("tileOpen(") < tile.index("record.title")
-    meta = tile[tile.index("const meta"):tile.index("item.append(")]
-    assert "title" not in meta
+    assert "tile-meta" not in tile
 
 
 def test_a_link_tile_carries_the_length_of_its_only_copy():
@@ -819,22 +891,29 @@ def test_a_link_tile_carries_the_length_of_its_only_copy():
 
 
 def test_the_trash_stands_outside_the_pressable_part_of_a_tile():
-    # A button cannot hold buttons: the pressable part is the cover and the
-    # title, and the marks with the trash stand in their own row under them.
-    # The trash is the last thing in that row and is pushed to its far end.
+    # A button cannot hold buttons: the pressable part is the cover with the
+    # marks on it and the title under it, while the trash lies over the cover's
+    # top-right corner as its own button. It is pressed to that corner rather
+    # than standing in a row of its own: the title keeps the whole dark strip.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
     tile = source[source.index("function linkTile"):source.index("function tileOpen")]
 
-    assert "meta.append(trashButton(" in tile
+    assert "trashButton(" in tile
     assert "item.append(" in tile
-    assert tile.index("meta.append(trashButton(") < tile.index("item.append(")
+    # No row under the title: the trash is a sibling of the pressable part.
+    assert "meta" not in tile
     opened = source[source.index("function tileOpen"):source.index("function preview")]
     assert "trashButton(" not in opened
     assert "playlistMark(" not in opened
-    # The stylesheet pushes the trash to the far end of the marks row, so its
-    # place does not wander with the length of the time or the state.
-    assert re.search(r"\.tile \.trash \{[^}]*margin-left: auto", css, re.S)
+
+    # The tile anchors the corner the trash is pressed to.
+    assert re.search(r"\.tile \{[^}]*position: relative", css, re.S)
+    trash = re.search(r"\.tile \.trash \{(.*?)\}", css, re.S).group(1)
+    assert "position: absolute" in trash
+    assert "top: 6px" in trash
+    assert "right: 6px" in trash
+    assert ".tile-meta" not in css
 
 
 def test_a_playlist_keeps_its_videos_on_its_own_screen():

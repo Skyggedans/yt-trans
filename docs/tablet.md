@@ -148,13 +148,15 @@ is installed into the browser's certificate store:
 ## Links
 
 On the home screen — a link field, a search field and a grid of cards. Each card is one saved link:
-a cover, the title, and under them a row with the length, the marks and the trash. The cover is
-taken from the daemon, which keeps it in its own cache: the page pulls nothing from the outside
-network. Only YouTube addresses are saved: the daemon will not accept a foreign address, because
-it downloads from YouTube.
+a cover with the marks lying on it, and under the cover, on the dark strip — the title alone.
+The cover is taken from the daemon, which keeps it in its own cache: the page pulls nothing from
+the outside network. Only YouTube addresses are saved: the daemon will not accept a foreign
+address, because it downloads from YouTube.
 
-A video card carries no type icon: the cover already says it is a video — only the title, the
-length and the marks. A playlist card has no cover of its own: it shows the first video inside,
+A video card carries no type icon: the cover already says it is a video. The length lies on the
+cover in its bottom left corner; the floppy disk and the state — in the top left; the size of the
+copy — in the bottom right, when the video lies on the device. A playlist card has no cover of its
+own: it shows the first video inside, and in the bottom left corner, where a video has its length —
 the playlist sign and the number of videos. Pressing the card opens the playlist's own screen
 with its videos; the arrow at the top returns to the grid, as does the browser's “back”.
 A single video opens immediately, without a screen of one item.
@@ -164,10 +166,10 @@ play immediately, even without the computer; spinner — the picture is download
 the translation is already done and there is nothing to wait for; “did not download” — try again;
 “new” — the video has not been prepared yet and is waiting its turn. Colour tells them apart:
 the floppy disk is blue, the checkmark green, the trash yellow, the playlist sign grey. The trash
-at the far end of the row deletes the link together with its copies; on a playlist's screen it
-deletes only that video's copy.
+lies over the cover's top right corner, in the same place on every card: it deletes the link
+together with its copies; on a playlist's screen it deletes only that video's copy.
 
-The length under the title is the one from the copy or the one the daemon remembered when the
+The length on the cover is the one from the copy or the one the daemon remembered when the
 link was added; a playlist has no single number, and records added earlier do not have it either —
 then the time is not shown.
 
@@ -226,8 +228,9 @@ shows a percentage, and at the end — a floppy disk with the size of the copy: 
 
 On the device remain the picture and those lines that managed to be translated by the end of the download;
 subtitles continue to be appended while you watch, and the record is supplemented along the way. In
-the grid the saved one is marked with a blue floppy disk, and it is deleted with the trash at the
-far end of its card — space on the tablet is not infinite.
+the grid the saved one is marked with a blue floppy disk, its card shows the size of the copy in
+the bottom right corner of the cover, and it is deleted with the trash in the top right — space on
+the tablet is not infinite.
 
 The copy also plays with the daemon alive: the picture is taken from the device, so a connection drop
 in the middle of viewing no longer interferes. When there is no daemon at all, the home page

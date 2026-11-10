@@ -128,10 +128,11 @@ input {
   color: var(--muted);
 }
 
-/* A tile is one link: the cover with the title pressed to it, and a row of
-   marks under them. The marks and the trash stand outside the pressable part:
-   a button cannot hold buttons. */
+/* A tile is one link: the cover with the marks on it, and the title pressed to
+   it. The trash lies over the cover as a button of its own: a button cannot
+   hold buttons, and the tile anchors its corner. */
 .tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -157,8 +158,10 @@ input {
 }
 
 /* The cover keeps its 16:9 shape even when the picture is missing or still
-   loading: the grid must not jump when covers arrive one by one. */
+   loading: the grid must not jump when covers arrive one by one. The marks
+   lie on the picture itself, so the cover anchors their corners. */
 .preview {
+  position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -172,30 +175,61 @@ input {
   object-fit: cover;
 }
 
+/* The corners of the cover: the copy and state marks above, the length and the
+   playlist sign below on the left, the size of the copy below on the right.
+   Each corner is a quiet plate — a bright cover must not swallow the sign. The
+   plate is as dark as the subtitle box: at .62 a cover with its own bright
+   lettering showed through and drowned the icon and the number. */
+.preview-marks,
+.preview-left,
+.preview-right {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 12px);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(8, 8, 8, .78);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.preview-marks {
+  top: 6px;
+  left: 6px;
+}
+
+.preview-left {
+  bottom: 6px;
+  left: 6px;
+}
+
+.preview-right {
+  bottom: 6px;
+  right: 6px;
+}
+
 /* Two lines of the name: a third would push the marks out of the tile, and the
    title is cut with an ellipsis rather than moved under the cover. */
 .tile-title {
   display: -webkit-box;
   overflow: hidden;
-  padding: 8px 10px 4px;
+  padding: 8px 10px 10px;
   font-size: 15px;
   line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.tile-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: auto;
-  min-height: 36px;
-  padding: 4px 10px 8px;
-  color: var(--muted);
-  font-size: 13px;
+.tile-time {
+  flex: none;
 }
 
-.tile-time {
+/* The size of the copy on the device: the only number the viewer pays for
+   with space on the tablet. */
+.copy-size {
   flex: none;
 }
 
@@ -211,12 +245,6 @@ input {
 
 .playlist-count {
   font-size: 13px;
-}
-
-/* The trash is at the far end of the marks: out of the way of the time and the
-   state, and in the same place on every tile. */
-.tile .trash {
-  margin-left: auto;
 }
 
 /* Readiness — in a quiet voice: the mark answers "what can be watched right
@@ -281,6 +309,19 @@ input {
    and the colour warns before the finger touches it. */
 .tile .icon-only.trash {
   color: var(--warn);
+}
+
+/* The trash lies over the cover's top-right corner, in the same place on every
+   tile: it is outside the pressable part, and the title keeps the whole dark
+   strip under the cover. Its plate keeps it legible on a bright picture. */
+.tile .trash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(8, 8, 8, .78);
 }
 
 /* --- A playlist screen: the videos of one link --------------------------- */

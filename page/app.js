@@ -423,9 +423,13 @@ function report(message) {
 }
 
 /**
- * One link — one tile: a cover, the title and a row of marks. A playlist tile
- * carries the playlist sign and the number of videos inside; pressing it opens
- * their screen rather than playing anything, because a playlist is a place.
+ * One link — one tile: a cover with the marks on it, the title under it and the
+ * trash over the cover's top-right corner. The marks lie on the cover itself:
+ * a copy and a state in its top-left corner, the length in the bottom-left
+ * one, the size of the copy in the bottom-right one. A playlist tile carries
+ * the playlist sign with the number of videos where a length would stand;
+ * pressing it opens their screen rather than playing anything, because a
+ * playlist is a place.
  */
 function linkTile(link) {
   const playlist = link.kind === "playlist";
@@ -433,16 +437,17 @@ function linkTile(link) {
   const item = document.createElement("li");
   item.className = "tile";
 
-  const meta = document.createElement("div");
-  meta.className = "tile-meta";
+  const marks = [];
+  let left = null;
+  let right = null;
 
   if (playlist) {
-    meta.append(playlistMark(playlistCount(link)));
+    left = playlistMark(playlistCount(link));
   } else {
     const seconds = linkSeconds(link, saved[0]);
 
     if (seconds > 0) {
-      meta.append(timeMark(seconds));
+      left = timeMark(seconds);
     }
 
     // The marks are about the video and about the copy on the device: the
@@ -450,32 +455,40 @@ function linkTile(link) {
     // daemon is silent. A playlist has neither its own picture nor its own
     // translation.
     if (saved.length || daemonAlive) {
-      meta.append(...videoMarks(link, saved.length > 0));
+      marks.push(...videoMarks(link, saved.length > 0));
     }
-  }
 
-  meta.append(trashButton("delete link", () => dropLink(link)));
+    // The size is shown only where a copy actually lies: an empty number
+    // would promise a download that has not happened.
+    right = saved.length ? sizeMark(saved[0].size) : null;
+  }
 
   item.append(
     tileOpen({
       videoId: playlist ? firstChildId(link) : link.videoId || (saved[0] && saved[0].videoId),
       title: link.title || link.url || "",
+      marks,
+      left,
+      right,
       onClick: () => (playlist ? openPlaylist(link) : openLink(link.id)),
     }),
-    meta,
+    // The trash is a sibling of the pressable part — a button cannot hold
+    // buttons — and the stylesheet lays it over the cover's top-right corner.
+    trashButton("delete link", () => dropLink(link)),
   );
 
   return item;
 }
 
 /**
- * The pressable part of a tile: its cover and its title. The marks and the
- * trash stand outside, in their own row — a button cannot hold buttons.
+ * The pressable part of a tile: its cover with the marks on it, and its title
+ * under the cover on the dark strip. The trash stands outside — a button
+ * cannot hold buttons.
  */
-function tileOpen({ videoId, title, onClick }) {
+function tileOpen({ videoId, title, marks = [], left = null, right = null, onClick }) {
   const node = button("", onClick);
   node.classList.add("tile-open");
-  node.append(preview(videoId));
+  node.append(preview({ videoId, marks, left, right }));
 
   const name = document.createElement("span");
   name.className = "tile-title";
@@ -488,34 +501,66 @@ function tileOpen({ videoId, title, onClick }) {
 /**
  * Cover of a tile. The daemon keeps it and gives it from its own cache: the
  * page pulls nothing from the outside network, and without the daemon the
- * blank stays rather than an empty frame.
+ * blank stays rather than an empty frame. The marks lie on the picture in its
+ * corners, so the title keeps the whole dark strip under it.
  */
-function preview(videoId) {
+function preview({ videoId, marks = [], left = null, right = null }) {
   const frame = document.createElement("span");
   frame.className = "preview";
 
-  if (!videoId) {
-    return frame;
+  if (videoId) {
+    const picture = document.createElement("img");
+    picture.className = "preview-image";
+    picture.src = `/v1/thumbs/${encodeURIComponent(videoId)}`;
+    picture.alt = "";
+    picture.loading = "lazy";
+    picture.decoding = "async";
+    // A missing cover is not a failure to report: the blank behind it is enough.
+    picture.addEventListener("error", () => picture.remove());
+    frame.append(picture);
   }
 
-  const picture = document.createElement("img");
-  picture.className = "preview-image";
-  picture.src = `/v1/thumbs/${encodeURIComponent(videoId)}`;
-  picture.alt = "";
-  picture.loading = "lazy";
-  picture.decoding = "async";
-  // A missing cover is not a failure to report: the blank behind it is enough.
-  picture.addEventListener("error", () => picture.remove());
-  frame.append(picture);
+  if (marks.length) {
+    const corner = document.createElement("span");
+    corner.className = "preview-marks";
+    corner.append(...marks);
+    frame.append(corner);
+  }
+
+  if (left) {
+    const corner = document.createElement("span");
+    corner.className = "preview-left";
+    corner.append(left);
+    frame.append(corner);
+  }
+
+  if (right) {
+    const corner = document.createElement("span");
+    corner.className = "preview-right";
+    corner.append(right);
+    frame.append(corner);
+  }
 
   return frame;
 }
 
-/** Length under the title: a tile without a time says less than one with it. */
+/** Length in the bottom-left corner of the cover: a tile without a time says less than one with it. */
 function timeMark(seconds) {
   const mark = document.createElement("span");
   mark.className = "tile-time";
   mark.textContent = formatTime(seconds);
+
+  return mark;
+}
+
+/**
+ * The size of a copy on the device, in the bottom-right corner of the cover.
+ * The only number the viewer pays for with space on the tablet.
+ */
+function sizeMark(bytes) {
+  const mark = document.createElement("span");
+  mark.className = "copy-size";
+  mark.textContent = formatBytes(bytes);
 
   return mark;
 }
@@ -574,30 +619,26 @@ function videoTile(video, link) {
   const item = document.createElement("li");
   item.className = "tile";
 
-  const meta = document.createElement("div");
-  meta.className = "tile-meta";
-
-  if (typeof video.duration === "number" && video.duration > 0) {
-    meta.append(timeMark(video.duration));
-  }
-
-  meta.append(...videoMarks(video, Boolean(saved)));
-
-  if (saved) {
-    meta.append(trashButton("delete copy", () => dropCopy(saved)));
-  }
-
   item.append(
     tileOpen({
       videoId: video.videoId,
       title: video.title || video.videoId,
+      marks: videoMarks(video, Boolean(saved)),
+      left: typeof video.duration === "number" && video.duration > 0
+        ? timeMark(video.duration)
+        : null,
+      right: saved ? sizeMark(saved.size) : null,
       onClick: () => play(video, {
         id: link ? link.id : playlistId,
         title: link ? link.title : els.playlistTitle.textContent,
       }),
     }),
-    meta,
   );
+
+  // Only a copy has its own trash here: the link's trash lives on the grid.
+  if (saved) {
+    item.append(trashButton("delete copy", () => dropCopy(saved)));
+  }
 
   return item;
 }
@@ -612,25 +653,18 @@ function copyTile(record) {
   const item = document.createElement("li");
   item.className = "tile";
 
-  const meta = document.createElement("div");
-  meta.className = "tile-meta";
-
-  if (typeof record.duration === "number" && record.duration > 0) {
-    meta.append(timeMark(record.duration));
-  }
-
-  meta.append(
-    copyMark(),
-    trashButton("delete copy", () => dropCopy(record)),
-  );
-
   item.append(
     tileOpen({
       videoId: record.videoId,
       title: record.title || record.videoId,
+      marks: [copyMark()],
+      left: typeof record.duration === "number" && record.duration > 0
+        ? timeMark(record.duration)
+        : null,
+      right: sizeMark(record.size),
       onClick: () => play(record, { id: record.linkId, title: record.linkTitle }),
     }),
-    meta,
+    trashButton("delete copy", () => dropCopy(record)),
   );
 
   return item;
