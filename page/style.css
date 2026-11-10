@@ -66,7 +66,7 @@ input {
 /* --- Home: saved links and episodes -------------------------------------- */
 
 #home {
-  max-width: 720px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 20px 16px 40px;
   display: flex;
@@ -109,110 +109,142 @@ input {
   width: 100%;
 }
 
-#links {
+/* The grid: tiles, not a list. A cover says faster than a title what the video
+   is about, and tiles use the width of a tablet instead of one long column. */
+#links,
+#playlist-links {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
 }
 
-#links li {
-  display: flex;
-  gap: 8px;
+/* A message is not a tile: it takes the whole width above them. */
+#links .empty,
+#playlist-links .empty {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 
-/* A link and everything that lies under it are one card. The children stand
-   indented, and by that it is visible that a video lies inside a playlist and
-   a copy inside a video. */
-#links li.card {
+/* A tile is one link: the cover with the title pressed to it, and a row of
+   marks under them. The marks and the trash stand outside the pressable part:
+   a button cannot hold buttons. */
+.tile {
+  display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 4px;
   background: var(--panel);
   border: 1px solid #2b2b31;
-  border-radius: 10px;
+  border-radius: 12px;
+  overflow: hidden;
 }
 
-#links .link-line,
-#links .video-line,
-#links .saved-line {
+.tile-open {
   display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-/* Inside the card the buttons draw no frames or background of their own:
-   there is one frame — the card's. */
-#links .link-line button,
-#links .video-line button,
-#links .saved-line button {
+  flex-direction: column;
+  flex: 1;
+  padding: 0;
   background: transparent;
   border: 0;
-  border-radius: 8px;
-}
-
-#links .link-line > button:first-child,
-#links .video-line > button:first-child,
-#links .saved-line > button:first-child {
-  flex: 1;
+  border-radius: 0;
+  color: inherit;
   text-align: left;
 }
 
-/* The type icon stands in line with the title: as a separate column it would
-   take width, and under the title — height. */
-#links .link-line > button:first-child,
-#links .video-line > button:first-child {
+.tile-open:active {
+  background: transparent;
+}
+
+/* The cover keeps its 16:9 shape even when the picture is missing or still
+   loading: the grid must not jump when covers arrive one by one. */
+.preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #101014;
+}
+
+.preview-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Two lines of the name: a third would push the marks out of the tile, and the
+   title is cut with an ellipsis rather than moved under the cover. */
+.tile-title {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 8px 10px 4px;
+  font-size: 15px;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tile-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  margin-top: auto;
+  min-height: 36px;
+  padding: 4px 10px 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
-/* The type speaks about itself quietly: the icon hints, but does not argue
-   with the title. */
-#links .title-icon {
+.tile-time {
+  flex: none;
+}
+
+/* The playlist sign with the number of videos inside: a playlist tile has no
+   cover of its own, and the sign says what the place is. */
+.playlist-mark {
   display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
   color: var(--muted);
 }
 
-/* A video is red, like on YouTube itself; the playlist stays quiet grey: the
-   icon answers "what this is" without taking room from the title. */
-#links .title-icon.is-video {
-  color: var(--alert);
+.playlist-count {
+  font-size: 13px;
 }
 
-#links .title-icon.is-playlist {
-  color: var(--muted);
+/* The trash is at the far end of the marks: out of the way of the time and the
+   state, and in the same place on every tile. */
+.tile .trash {
+  margin-left: auto;
 }
 
-/* Readiness — in the same quiet voice as the type: the check answers "what
-   can be watched right away" without taking room from the title. */
-#links .state-mark,
-#links .state-word {
+/* Readiness — in a quiet voice: the mark answers "what can be watched right
+   away" without taking room from the title. */
+.tile .state-mark,
+.tile .state-word {
   flex: none;
   color: var(--muted);
 }
 
-#links .state-mark {
+.tile .state-mark {
   display: inline-flex;
 }
 
 /* The check is a finished translation, the floppy a copy on the device: colour
    answers before the hint is read. The spinner stays quiet. */
-#links .state-mark.is-check {
+.tile .state-mark.is-check {
   color: var(--ok);
 }
 
-#links .state-mark.is-disk {
+.tile .state-mark.is-disk {
   color: var(--copy);
 }
 
 /* The spinner is the only moving mark: while the picture is downloading,
    motion is the answer, and the word "preparing" would have to be read in
-   every row. */
-#links .state-mark.spin .icon {
+   every tile. */
+.tile .state-mark.spin .icon {
   animation: spin 1s linear infinite;
 }
 
@@ -222,10 +254,10 @@ input {
   }
 }
 
-/* "new" — the mark of a fresh row that nothing has been done to. It is
+/* "new" — the mark of a fresh video that nothing has been done to. It is
    quieter than the title: it is not a video state but a hint that no work was
    done on it. */
-#links .new-mark {
+.tile .new-mark {
   flex: none;
   padding: 0 6px;
   border: 1px solid #2b2b31;
@@ -235,55 +267,70 @@ input {
   line-height: 18px;
 }
 
-#links .state-word {
+.tile .state-word {
   font-size: 14px;
 }
 
 /* The trash is quieter than the opening button: it is nearby but not the main
    one, and it is pressed less often — a miss on it must not cost a link. */
-#links .icon-only {
+.tile .icon-only {
   color: var(--muted);
 }
 
-/* The trash is the only yellow button in a row: a miss on it costs a record,
+/* The trash is the only yellow button in a tile: a miss on it costs a record,
    and the colour warns before the finger touches it. */
-#links .icon-only.trash {
+.tile .icon-only.trash {
   color: var(--warn);
 }
 
-/* The block of children: indentation and a line separate it from the header
-   without tearing the card apart. */
-#links .children {
+/* --- A playlist screen: the videos of one link --------------------------- */
+
+#playlist-view {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 4px 8px 12px;
-  margin-left: 4px;
-  border-top: 1px solid #26262c;
+  gap: 16px;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
-#links .card-row {
+#playlist-view[hidden] {
+  display: none;
+}
+
+/* The head stays on screen while the videos scroll under it: the way back must
+   not ride away with them. */
+#playlist-head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: none;
 }
 
-#links .children .children {
-  padding-top: 4px;
+#playlist-back {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 8px;
+}
+
+#playlist-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#playlist-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding-bottom: 4px;
-}
-
-/* The chevron shows where to look: down — there is something to expand, up —
-   it is already expanded. The motion is the same as the finger's. */
-#links .chevron .icon {
-  transition: transform .15s;
-}
-
-#links .chevron[aria-expanded="true"] .icon {
-  transform: rotate(180deg);
-}
-
-#links .empty {
-  color: var(--muted);
 }
 
 /* --- Stage: video and subtitle layer -------------------------------------- */
@@ -519,7 +566,7 @@ input {
 
 /* A button without a caption: square, so the finger hits it the same way as
    the neighbouring ones with text. */
-#links .icon-only,
+.tile .icon-only,
 #stage-bar button.icon-only {
   padding: 8px;
 }

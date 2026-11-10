@@ -410,44 +410,16 @@ export function copyState({ waiting, active, percent: done = 0, failed } = {}) {
   return "";
 }
 
-/** Mark of a saved video in the link list. */
-export function cacheLabel(size) {
-  return size > 0 ? `on the device · ${formatBytes(size)}` : "on the device";
-}
-
 /**
- * Title of a link row. The length of the only copy is the length of the video,
- * so it stands next to the title, and the copy row stays one. There are
- * several copies (a playlist) — no length here: one number would lie about
- * the others, and it stays with each copy. Without a copy the length comes
- * from the link: the daemon remembers it when it is added.
+ * Length of a link, in seconds: the copy's own when there is one, otherwise
+ * what the daemon remembered when the link was added. A playlist has no single
+ * length, and an old link may have none either: then 0.
  */
-export function linkTitle(link, copy = null) {
-  const title = (link && (link.title || link.url)) || "";
+export function linkSeconds(link, copy = null) {
   const fromCopy = copy && typeof copy.duration === "number" ? copy.duration : 0;
   const fromLink = link && typeof link.duration === "number" ? link.duration : 0;
-  const seconds = fromCopy > 0 ? fromCopy : fromLink;
 
-  return seconds > 0 ? `${title} · ${formatTime(seconds)}` : title;
-}
-
-// --- Expanded cards in the list ----------------------------------------
-//
-// A card key is "link:<id>" or "video:<id>". Expansion lives only until a
-// reload: the list opens collapsed, and a card is expanded with a finger.
-
-/** Expand or collapse one card without touching its neighbours. */
-export function toggleExpanded(keys, key) {
-  const next = Array.isArray(keys) ? [...keys] : [];
-  const at = next.indexOf(key);
-
-  if (at >= 0) {
-    next.splice(at, 1);
-  } else {
-    next.push(key);
-  }
-
-  return next;
+  return Math.max(0, fromCopy > 0 ? fromCopy : fromLink);
 }
 
 /**

@@ -266,6 +266,22 @@ async def test_a_video_link_remembers_its_length(client, manager, monkeypatch, t
     assert listed[0]["duration"] == 300
 
 
+async def test_a_video_link_carries_the_identifier_of_its_picture(
+    client, manager, monkeypatch, tmp_path
+):
+    # The page builds the cover address from it: parsing addresses in the page
+    # would repeat the daemon's rules a second time.
+    from helper.video import VideoStore
+
+    manager.videos = VideoStore(tmp_path)
+    probe_stub(monkeypatch)
+    await client.post("/v1/links", json={"url": "https://youtu.be/abcdefghijk"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["videoId"] == "abcdefghijk"
+
+
 async def test_a_playlist_has_no_length_of_its_own(client, manager, monkeypatch, tmp_path):
     # A playlist has no single length: the length belongs to each video inside it.
     from helper.video import VideoStore
@@ -299,6 +315,8 @@ async def test_a_playlist_has_no_picture_state_of_its_own(client, manager, monke
     assert "state" not in listed[0]
     # A playlist has neither its own picture nor its own translation: there is nothing to translate.
     assert "translated" not in listed[0]
+    # Nor a cover of its own: the card shows the playlist sign instead.
+    assert "videoId" not in listed[0]
 
 
 # A ready track the way _finish_translation (JobCue.payload()) puts it.

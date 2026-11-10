@@ -40,7 +40,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from helper.jobs import CapacityError, JobManager, Stage, refusal_snapshot
-from helper import links
+from helper import links, thumbs
 from helper.sources import ytdlp
 from helper.sources.ytdlp import YtDlpError, probe_url
 
@@ -395,6 +395,27 @@ async def video_file(video_id: str) -> FileResponse:
     return FileResponse(status.path, media_type="video/mp4")
 
 
+@app.get("/v1/thumbs/{video_id}", dependencies=[Depends(guard)])
+async def video_thumb(video_id: str) -> FileResponse:
+    """A cover for a card. The daemon fetches it once and then gives it from disk.
+
+    It is fetched here, not by the page from i.ytimg.com: the page pulls nothing
+    from the outside network, and without the daemon it must not wait for one.
+    """
+    if not ytdlp.VIDEO_ID.match(video_id):
+        raise HTTPException(status_code=400, detail="invalid video identifier")
+
+    path = await asyncio.to_thread(thumbs.cover, video_id)
+
+    if path is None:
+        raise HTTPException(status_code=404, detail="no cover for this video")
+
+    # A cover never changes: let the browser keep it and skip the round trip.
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"}
+    )
+
+
 LINKS_REFUSAL = "a YouTube link is required"
 
 
@@ -429,6 +450,7 @@ async def list_links() -> dict:
         video_id = ytdlp.video_id_in(link.url) if link.kind == "video" else ""
 
         if video_id:
+            data["videoId"] = video_id
             data["state"] = manager.videos.status(video_id).state
             data["translated"] = manager.translated(video_id)
 

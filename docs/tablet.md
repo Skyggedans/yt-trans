@@ -147,21 +147,32 @@ is installed into the browser's certificate store:
 
 ## Links
 
-On the home screen — a link field and a list of saved ones. Only YouTube addresses are saved:
-the daemon will not accept a foreign address, because it downloads from YouTube.
-A playlist expands into a list of videos with title, duration and marks:
-floppy disk — a copy already lies on the device and will play immediately, even without the computer,
-spinner — the picture is downloading, checkmark — the translation is already done and there is nothing to wait for. “Did not
-download” — try again, “new” — the video has not been prepared yet and is waiting its
-turn. Icons in the list differ by color: video — red, trash — yellow, floppy disk —
-blue, checkmark — green, playlist — gray. The duration on the row is the one the daemon
-remembered when the link was added; a playlist has no single number, and records
-added earlier do not have it either — then the time is not shown. A single video
-opens immediately, without a list of one item. From a video, the usual browser
-“back” button returns.
+On the home screen — a link field, a search field and a grid of cards. Each card is one saved link:
+a cover, the title, and under them a row with the length, the marks and the trash. The cover is
+taken from the daemon, which keeps it in its own cache: the page pulls nothing from the outside
+network. Only YouTube addresses are saved: the daemon will not accept a foreign address, because
+it downloads from YouTube.
 
-The videos of a playlist are read from the daemon once and kept on the tablet: the
-list opens without the daemon, and with it the card is refreshed when it is expanded.
+A video card carries no type icon: the cover already says it is a video — only the title, the
+length and the marks. A playlist card has no cover of its own: it shows the first video inside,
+the playlist sign and the number of videos. Pressing the card opens the playlist's own screen
+with its videos; the arrow at the top returns to the grid, as does the browser's “back”.
+A single video opens immediately, without a screen of one item.
+
+The marks are the same on both screens: floppy disk — a copy already lies on the device and will
+play immediately, even without the computer; spinner — the picture is downloading; checkmark —
+the translation is already done and there is nothing to wait for; “did not download” — try again;
+“new” — the video has not been prepared yet and is waiting its turn. Colour tells them apart:
+the floppy disk is blue, the checkmark green, the trash yellow, the playlist sign grey. The trash
+at the far end of the row deletes the link together with its copies; on a playlist's screen it
+deletes only that video's copy.
+
+The length under the title is the one from the copy or the one the daemon remembered when the
+link was added; a playlist has no single number, and records added earlier do not have it either —
+then the time is not shown.
+
+The videos of a playlist are read from the daemon once and kept on the tablet: its screen opens
+without the daemon, and with it the list is refreshed when the screen opens.
 
 On the stage, top left — back to list, with the video title right next to it;
 from there the row goes right without a pause: the work-progress line, **cache**,
@@ -215,14 +226,14 @@ shows a percentage, and at the end — a floppy disk with the size of the copy: 
 
 On the device remain the picture and those lines that managed to be translated by the end of the download;
 subtitles continue to be appended while you watch, and the record is supplemented along the way. In
-the list the saved one is marked with a floppy disk next to the name and the line `on device · 400 MB`,
-and is deleted with the **delete** button — space on the tablet is not infinite.
+the grid the saved one is marked with a blue floppy disk, and it is deleted with the trash at the
+far end of its card — space on the tablet is not infinite.
 
 The copy also plays with the daemon alive: the picture is taken from the device, so a connection drop
 in the middle of viewing no longer interferes. When there is no daemon at all, the home page
-shows the saved ones: open links expand under their link, a playlist keeps the list
-of its videos that was read earlier, and a link with neither copies nor a read list
-gives a message that there is no daemon, instead of an empty screen.
+shows the saved ones as cards of their own, a playlist opens its own screen with the videos that
+were read earlier, and a link with neither copies nor a read list gives a message that there is
+no daemon, instead of an empty screen.
 
 The cache lives in the tablet browser's storage, but not in the daemon's cache: this is a separate place,
 its own for each tablet, and “clear site data” in the browser erases it entirely.

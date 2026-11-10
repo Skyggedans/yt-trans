@@ -38,6 +38,21 @@
     </div>
   </section>
 
+  <!-- A playlist is a place with its own screen: its videos take the place of
+       the grid instead of pushing the rest of it down. The head returns to the
+       grid the same way as the browser's "back"; the videos are drawn by
+       app.js. -->
+  <section id="playlist-view" hidden>
+    <div id="playlist-head">
+      <button id="playlist-back" type="button" aria-label="to the list" title="to the list"
+        data-icon="back"></button>
+      <div id="playlist-title"></div>
+    </div>
+    <div id="playlist-body">
+      <ul id="playlist-links"></ul>
+    </div>
+  </section>
+
   <section id="stage" hidden>
     <!-- controls are mandatory: the browser does not allow starting sound
          outside a press, and autoplay after the daemon's answer is rejected

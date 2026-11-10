@@ -248,7 +248,7 @@ def test_the_saved_links_can_be_searched_by_name():
 
 def test_the_search_knows_the_names_of_the_videos_too():
     # A playlist's title does not say what is inside: one usually searches for
-    # a video, and a link with a matching video must stay in the list.
+    # a video, and a link with a matching video must stay in the grid.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     logic = (ROOT / "page" / "logic.js").read_text(encoding="utf-8")
 
@@ -257,45 +257,76 @@ def test_the_search_knows_the_names_of_the_videos_too():
     # Known names — from the read playlist and from the copies on the device.
     assert "linkVideos.get(" in body
     assert "savedForLink(" in body
-    # A match inside a playlist expands the card: otherwise what was found
-    # would stay hidden under a collapsed row.
-    card = source[source.index("function linkCard"):source.index("function copyLine")]
-    assert "matchesQuery(" in card
-    # A card opened by search can be collapsed again: a chevron that does
-    # nothing looks like a defect.
-    helper = source[source.index("function openedBySearch"):source.index("function linkCard")]
-    assert "searchClosed" in helper
     # The playlist videos' names have not been read yet — they are requested
     # for the duration of the search. The walk goes over all links, not over the
     # visible ones: a link without a title match has already been filtered out,
     # and nobody would ask for its videos.
-    drawn = source[source.index("function drawLinks"):source.index("function linkCard")]
+    drawn = source[source.index("function drawLinks"):source.index("function drawAll")]
     assert "loadVideos(link)" in drawn
     assert "for (const link of items)" in drawn
     # While the videos are being read, "nothing found" would be a lie.
     assert "searching the videos" in drawn
 
 
-def test_every_header_shows_what_kind_of_thing_it_is():
-    # Before the title — a type icon: a video is recognised by YouTube's
-    # "television", a playlist by a list with a triangle. In words this would
-    # take room that is already scarce on a tablet.
+def test_a_video_tile_carries_no_type_icon():
+    # The cover already says "a video": YouTube's "television" in front of every
+    # name only repeated the preview. What stays is the length, the marks and the
+    # trash.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+
+    assert "title-icon" not in source
+    assert 'iconMarkup("video")' not in source
+
+    assert "timeMark(" in tile
+    assert "videoMarks(link," in tile
+    assert "trashButton(" in tile
+
+
+def test_a_cover_comes_from_the_daemon_not_from_the_outside():
+    # The page pulls nothing from the outside network: the tablet may have no
+    # network of its own, and the covers are kept by the daemon. A missing
+    # cover is not a failure to report — the blank behind it is enough.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    preview = source[source.index("function preview"):source.index("function timeMark")]
+
+    assert "`/v1/thumbs/${encodeURIComponent(videoId)}`" in preview
+    assert "i.ytimg.com" not in source
+    # Lazy: a hundred covers must not be fetched for the first screen.
+    assert 'loading = "lazy"' in preview
+    assert 'addEventListener("error"' in preview
+
+
+def test_a_playlist_tile_opens_the_children_screen():
+    # A playlist is a place: pressing its tile shows the videos instead of
+    # playing anything. A video tile, by contrast, plays at once.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+
+    assert "playlist ? openPlaylist(link) : openLink(link.id)" in tile
+
+
+def test_a_playlist_tile_carries_the_playlist_sign_and_its_count():
+    # A playlist has no cover of its own that could say it is a list: the
+    # playlist sign stands first in the marks, with the number of videos inside,
+    # and the trash closes the row.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
 
     icons = source[source.index("const ICONS"):source.index("function iconMarkup")]
-    assert "video:" in icons
     assert "playlist:" in icons
 
-    assert "function titledButton(" in source
-    card = source[source.index("function linkCard"):source.index("function copyLine")]
-    assert "const playlist = link.kind ===" in card
-    assert 'playlist ? "playlist" : "video"' in card
-    video = source[source.index("function videoCard"):source.index("function chevronButton")]
-    assert re.search(r'titledButton\(\s*"video"', video)
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "playlistMark(playlistCount(link))" in tile
 
-    # The icon and the text stand on one line and centred, otherwise the title jumps.
-    assert re.search(r"#links \.title-icon \{[^}]*display: inline-flex", css, re.S)
+    # The count is not invented: it appears only when the videos are known,
+    # from a stored list or from copies on the device.
+    count = source[source.index("function playlistCount"):source.index("function firstChildId")]
+    assert "linkVideos.has(" in count
+    assert "savedForLink(" in count
+
+    # The sign is quiet grey: a playlist is a place, not a state.
+    assert re.search(r"\.playlist-mark \{[^}]*display: inline-flex", css, re.S)
 
 
 def test_a_picture_on_disk_is_a_floppy_and_a_downloading_one_spins():
@@ -320,13 +351,13 @@ def test_a_picture_on_disk_is_a_floppy_and_a_downloading_one_spins():
     assert "iconMarkup" in marks
     assert "VIDEO_STATE_ICONS" in marks
 
-    card = source[source.index("function linkCard"):source.index("function copyLine")]
-    assert "videoMarks(link," in card
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "videoMarks(link," in tile
 
-    video = source[source.index("function videoCard"):source.index("function chevronButton")]
-    assert "videoMarks(video," in video
+    child = source[source.index("function videoTile"):source.index("function savedTiles")]
+    assert "videoMarks(video," in child
 
-    assert re.search(r"#links \.state-mark \{[^}]*display: inline-flex", css, re.S)
+    assert re.search(r"\.tile \.state-mark \{[^}]*display: inline-flex", css, re.S)
     assert re.search(r"\.state-mark\.spin \.icon \{[^}]*animation", css, re.S)
     assert "@keyframes spin" in css
 
@@ -340,7 +371,7 @@ def test_the_floppy_means_a_copy_on_the_device_not_the_daemons_cache():
 
     assert 'ready: "disk"' not in source
 
-    marks = source[source.index("function videoMarks"):source.index("function episodeLabel")]
+    marks = source[source.index("function videoMarks"):source.index("async function openLink")]
     assert "onDevice" in marks
     assert "copyMark()" in marks
     assert "stateMark(video.state)" in marks
@@ -349,11 +380,11 @@ def test_the_floppy_means_a_copy_on_the_device_not_the_daemons_cache():
     assert 'iconStateMark("disk"' in copy
     assert "copy on the device" in copy
 
-    card = source[source.index("function linkCard"):source.index("function copyLine")]
-    assert "videoMarks(link, saved.length > 0)" in card
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "videoMarks(link, saved.length > 0)" in tile
 
-    video = source[source.index("function videoCard"):source.index("function chevronButton")]
-    assert "videoMarks(video, Boolean(saved))" in video
+    child = source[source.index("function videoTile"):source.index("function savedTiles")]
+    assert "videoMarks(video, Boolean(saved))" in child
 
 
 def test_a_finished_translation_is_a_check():
@@ -362,12 +393,12 @@ def test_a_finished_translation_is_a_check():
     # absence promises nothing.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
-    mark = source[source.index("function translationMark"):source.index("function episodeLabel")]
+    mark = source[source.index("function translationMark"):source.index("function newMark")]
     assert 'iconStateMark("check"' in mark
     assert "translated" in mark
     assert "translation ready" in mark
 
-    marks = source[source.index("function videoMarks"):source.index("function episodeLabel")]
+    marks = source[source.index("function videoMarks"):source.index("async function openLink")]
     assert "stateMark(video.state)" in marks
     assert "translationMark(video.translated)" in marks
 
@@ -379,16 +410,16 @@ def test_an_untouched_video_is_marked_new():
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
 
-    mark = source[source.index("function newMark"):source.index("function episodeLabel")]
+    mark = source[source.index("function newMark"):source.index("function videoMarks")]
     assert '"new"' in mark
     assert "aria-label" in mark
 
-    marks = source[source.index("function videoMarks"):source.index("function episodeLabel")]
+    marks = source[source.index("function videoMarks"):source.index("async function openLink")]
     assert 'video.state === "absent"' in marks
     assert "!video.translated" in marks
     assert "newMark()" in marks
 
-    assert re.search(r"#links \.new-mark", css)
+    assert re.search(r"\.tile \.new-mark", css)
 
 
 def test_the_list_rereads_the_picture_state_on_the_way_back():
@@ -404,17 +435,51 @@ def test_the_list_rereads_the_picture_state_on_the_way_back():
     # floppy is now set by the copy, and the list of copies in memory must be
     # reread, otherwise it would promise "on the device" what is no longer there.
     assert "openCache()" in body
-    assert "drawLinks(knownLinks" in body
+    assert "drawAll(knownLinks" in body
 
 
-def test_cards_start_collapsed_every_time():
-    # Everything is collapsed by default: expanding is an action for this
-    # viewing, not a device setting.
+def test_a_playlist_opens_its_own_screen():
+    # A playlist is a place with children: a tile that grew in place pushed the
+    # rest of the grid down, and a list inside a card is exactly what the tiles
+    # left behind. Its videos take the place of the grid instead.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+    html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
+
+    assert 'id="playlist-view"' in html
+    assert 'id="playlist-head"' in html
+    assert 'id="playlist-back"' in html
+    assert 'id="playlist-links"' in html
+
+    opened = source[source.index("function openPlaylist"):source.index("function closePlaylist")]
+    assert "history.pushState({ playlist: link.id }" in opened
+    assert "els.home.hidden = true" in opened
+    assert "els.playlistView.hidden = false" in opened
+    # The videos could be unknown even with a live daemon: the tile was pressed
+    # before the prefetch answered.
+    assert "loadVideos(link)" in opened
+
+    closed = source[source.index("function closePlaylist"):source.index("function drawPlaylist")]
+    assert "els.playlistView.hidden = true" in closed
+    assert "els.home.hidden = false" in closed
+
+
+def test_the_playlist_screen_returns_by_the_browser_history():
+    # The head's arrow goes the same way as the browser's "back": the history
+    # step laid down on entering the playlist is removed rather than left
+    # hanging. The browser's own back restores the screen from the step.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
-    assert "yt-trans-expanded" not in source
-    assert "parseExpanded(" not in source
-    assert re.search(r"let expandedKeys = \[\]", source)
+    assert 'els.playlistBack.addEventListener("click", () => history.back())' in source
+
+    popstate = source[source.index('window.addEventListener("popstate"'):source.index("watchFullscreen();")]
+    # A step back from the stage lands on the playlist screen underneath, not on
+    # the grid: the open playlist decides where the viewer returns.
+    assert "if (state.videoId) {" in popstate
+    assert "leaveStage();" in popstate
+    # A step forward onto a playlist restores it without laying the same step
+    # down again.
+    assert "openPlaylist(link, false)" in popstate
+    assert "closePlaylist();" in popstate
 
 
 def test_the_saved_links_scroll_while_the_fields_stay_in_place():
@@ -626,7 +691,7 @@ def test_the_language_toggles_and_size_list_hide_with_the_bar():
 
 def test_the_list_icons_are_told_apart_by_colour():
     # Colour answers before the word: the check is green, the trash yellow, the
-    # floppy blue, a YouTube video red, the playlist stays quiet grey.
+    # floppy blue, the playlist stays quiet grey.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
     root = re.search(r":root \{(.*?)\}", css, re.S).group(1)
@@ -638,7 +703,6 @@ def test_the_list_icons_are_told_apart_by_colour():
 
     # The icon knows whose it is: the class comes from the icon's name, not from
     # its place in the list.
-    assert 'mark.className = `title-icon is-${icon}`' in source
     assert 'mark.className = `state-mark is-${icon}`' in source
     assert "trashButton(" in source
 
@@ -650,11 +714,10 @@ def test_the_list_icons_are_told_apart_by_colour():
 
         return found.group(1)
 
-    assert colour("#links .title-icon.is-video") == "--alert"
-    assert colour("#links .title-icon.is-playlist") == "--muted"
-    assert colour("#links .icon-only.trash") == "--warn"
-    assert colour("#links .state-mark.is-check") == "--ok"
-    assert colour("#links .state-mark.is-disk") == "--copy"
+    assert colour(".tile .icon-only.trash") == "--warn"
+    assert colour(".tile .state-mark.is-check") == "--ok"
+    assert colour(".tile .state-mark.is-disk") == "--copy"
+    assert colour(".playlist-mark") == "--muted"
 
 
 def test_a_saved_video_plays_from_the_device():
@@ -716,72 +779,79 @@ def test_the_home_stays_with_the_saved_copy_when_the_daemon_is_gone():
 def test_a_saved_video_is_marked_in_the_list_and_can_be_deleted():
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
-    assert "cacheLabel(" in source
     assert "deleteVideo(" in source
     assert "dropCopy(" in source
-    # Deleting is a trash: a word in every row took room from what the row is
-    # read for (runtime, status, size).
+    # Deleting is a trash: a word in every tile took room from what the tile is
+    # read for (runtime, status).
     assert "ICON_TRASH" in source
     assert 'trashButton("delete copy", () => dropCopy(record))' in source
 
 
-def test_a_saved_row_does_not_repeat_the_title():
-    # The copy row stands in the card of its video, and the title has already
-    # been drawn above. Repeating it means taking room from what the row is read
-    # for: how much lies on the device and how much room is left there.
+def test_a_saved_copy_stands_as_its_own_tile():
+    # A copy with no link of its own on screen has nowhere above to take its
+    # title from: the tile carries the title once, in its pressable part, and
+    # only the marks under it. Repeating the title in the marks would take room
+    # from what the row is read for: the length and the state.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
-    rows = source[source.index("function copyLine"):source.index("function playlistChildren")]
-    label = source[source.index("function savedLabel"):source.index("async function dropLink")]
+    tile = source[source.index("function copyTile"):source.index("function openPlaylist")]
 
-    assert "episodeLabel(" not in rows
-    assert "savedLabel(" in rows
-    assert "formatTime(" in label
-    assert "cacheLabel(" in label
-    assert "title" not in label
+    assert "record.title || record.videoId" in tile
+    assert "timeMark(record.duration)" in tile
+    assert "copyMark()" in tile
+    assert "trashButton(" in tile
+
+    # The title is in the pressable part, not in the marks row.
+    assert tile.index("tileOpen(") < tile.index("record.title")
+    meta = tile[tile.index("const meta"):tile.index("item.append(")]
+    assert "title" not in meta
 
 
-def test_the_link_row_carries_the_length_of_its_only_copy():
-    # The runtime moved from the copy row to the title: with a single copy it is
-    # the video's runtime too, and there is no point repeating it twice. With
-    # several copies the link title is shared, and the runtime stays with each
-    # copy.
+def test_a_link_tile_carries_the_length_of_its_only_copy():
+    # The copy's length wins over what the daemon remembered when the link was
+    # added. A playlist has no single length, and its tile shows none.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     logic = (ROOT / "page" / "logic.js").read_text(encoding="utf-8")
 
-    assert "export function linkTitle(" in logic
-    assert "linkTitle(" in source
-    body = source[source.index("function linkCard"):source.index("function copyLine")]
-    assert "saved.length === 1" in body
+    assert "export function linkSeconds(" in logic
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
+    assert "linkSeconds(link, saved[0])" in tile
+    assert "timeMark(seconds)" in tile
 
 
-def test_a_card_with_children_opens_by_a_chevron_after_the_trash():
-    # The chevron is the header's last button: the trash first, then it.
-    # Otherwise expanding would stand between "delete" and the title, and the
-    # finger would reach for deletion while expanding the card.
+def test_the_trash_stands_outside_the_pressable_part_of_a_tile():
+    # A button cannot hold buttons: the pressable part is the cover and the
+    # title, and the marks with the trash stand in their own row under them.
+    # The trash is the last thing in that row and is pushed to its far end.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
-    body = source[source.index("function linkCard"):source.index("function copyLine")]
+    css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
+    tile = source[source.index("function linkTile"):source.index("function tileOpen")]
 
-    assert "ICON_CHEVRON" in source
-    assert body.index("trashButton(") < body.index("chevronButton(")
-    assert 'aria-expanded' in source
-    # Expanding survives a redraw: otherwise every new copy would collapse the
-    # list right under the finger. It does not survive a reload — there
-    # everything is collapsed.
-    assert "toggleExpanded(" in source
+    assert "meta.append(trashButton(" in tile
+    assert "item.append(" in tile
+    assert tile.index("meta.append(trashButton(") < tile.index("item.append(")
+    opened = source[source.index("function tileOpen"):source.index("function preview")]
+    assert "trashButton(" not in opened
+    assert "playlistMark(" not in opened
+    # The stylesheet pushes the trash to the far end of the marks row, so its
+    # place does not wander with the length of the time or the state.
+    assert re.search(r"\.tile \.trash \{[^}]*margin-left: auto", css, re.S)
 
 
-def test_a_playlist_keeps_its_videos_inside_the_card():
-    # A playlist expands into its videos, and a video's copy is its child row.
-    # A separate episodes screen is no longer needed for this.
+def test_a_playlist_keeps_its_videos_on_its_own_screen():
+    # The children are drawn on the playlist screen, in place of the grid; the
+    # home grid stays a grid of links. A separate episodes screen is still not
+    # needed: this is the playlist's own screen.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
 
-    assert "function playlistChildren" in source
+    assert 'id="episodes"' not in html
     assert 'kind === "playlist"' in source
     assert "linkVideos" in source
-    assert "function videoCard" in source
-    assert "expandedKeys.includes(videoKey(" in source
-    assert 'id="episodes"' not in html
+    assert "function videoTile" in source
+
+    drawn = source[source.index("function drawPlaylist"):source.index("async function fetchVideos")]
+    assert "videoTile(video, link)" in drawn
+    assert "copyTile(record)" in drawn
 
 
 def test_a_playlist_keeps_its_videos_on_the_device():
@@ -822,7 +892,7 @@ def test_every_playlist_is_stored_whole_when_the_list_arrives():
 
     assert "prefetchVideos(links)" in links
 
-    prefetch = source[source.index("async function prefetchVideos"):source.index("function cardNote")]
+    prefetch = source[source.index("async function prefetchVideos"):source.index("async function loadLinks")]
 
     assert 'link.kind === "playlist"' in prefetch
     # What already lies on the device is not asked for again; one playlist at
@@ -841,18 +911,19 @@ def test_a_failed_refresh_keeps_the_stored_playlist():
 
 
 def test_a_stored_playlist_opens_without_the_daemon():
-    # Clicking a playlist title offline used to end with a message. The videos
-    # lie on the device, so the card opens instead.
+    # Pressing a playlist tile offline used to end with a message. The videos
+    # lie on the device, so its screen opens instead; a video's copy plays at
+    # once; and only a link with nothing under it gets the message.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     body = source[source.index("async function openLink"):source.index("// --- Stage")]
 
-    assert "openStored(" in body
+    start = body.index("if (!daemonAlive) {")
+    offline = body[start:body.rindex("if (playlist) {")]
 
-    helper = source[source.index("function openStored"):source.index("async function openLink")]
-
-    assert "linkVideos.has(" in helper
-    assert "toggleExpanded(" in helper
-    assert "drawLinks(knownLinks" in helper
+    assert "linkVideos.has(id) || saved.length" in offline
+    assert "openPlaylist(link)" in offline
+    assert "saved[0]" in offline
+    assert "no daemon — the playlist videos are not on the device" in offline
 
 
 def test_the_playlist_trash_takes_its_copies_with_it():
@@ -887,14 +958,20 @@ def test_every_trash_asks_before_deleting():
         assert "confirm(" in body, start
 
 
-def test_the_link_and_its_copy_are_one_card():
-    # Separate plates read as two different list items: it was unclear that the
-    # lower copy belonged to the row above. One card — one link.
+def test_the_home_is_a_grid_of_tiles_with_covers():
+    # A page of tiles instead of one long list: a cover says faster than a title
+    # what the video is about, and the grid uses the width of a tablet. The
+    # cover keeps its 16:9 shape while loading, so the grid does not jump when
+    # covers arrive one by one.
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
 
-    assert re.search(r"#links li\.card \{[^}]*flex-direction: column", css, re.S)
-    assert re.search(r"#links \.children \{[^}]*border-top", css, re.S)
-    assert re.search(r"#links \.link-line button[^}]*background: transparent", css, re.S)
+    assert re.search(r"#links,\s*#playlist-links \{[^}]*display: grid", css, re.S)
+    assert re.search(r"grid-template-columns: repeat\(auto-fill, minmax\(220px, 1fr\)\)", css)
+    assert re.search(r"\.preview \{[^}]*aspect-ratio: 16 / 9", css, re.S)
+    # The title is cut after two lines rather than pushing the marks out.
+    assert re.search(r"\.tile-title \{[^}]*-webkit-line-clamp: 2", css, re.S)
+    # A message is not a tile: it takes the whole width above them.
+    assert re.search(r"#links \.empty,\s*#playlist-links \.empty \{[^}]*grid-column: 1 / -1", css, re.S)
 
 
 def test_every_row_in_the_list_deletes_with_a_trash_icon():
@@ -967,7 +1044,7 @@ def test_a_failed_request_does_not_wipe_the_rows_already_drawn():
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
     assert re.search(r"drawLinks\(\s*\[\s*\]", source) is None
-    assert "drawLinks(last && last.length ? last : knownLinks" in source
+    assert "drawAll(last && last.length ? last : knownLinks" in source
 
 
 def test_an_offline_home_does_not_wait_for_a_sleeping_daemon():
@@ -975,11 +1052,19 @@ def test_an_offline_home_does_not_wait_for_a_sleeping_daemon():
     # dead daemon must say at once that there is no daemon rather than hang.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
-    for name in ("addLink", "dropLink", "openLink", "consumeShare"):
+    for name in ("addLink", "dropLink", "consumeShare"):
         start = source.index(f"async function {name}(")
         body = source[start:source.index("await api(", start)]
 
         assert "!daemonAlive" in body, name
+
+    # openLink goes to the daemon through fetchVideos rather than api(): the
+    # known-dead daemon is answered before that request as well.
+    start = source.index("async function openLink(")
+    body = source[start:source.index("// --- Stage", start)]
+
+    assert "!daemonAlive" in body
+    assert body.index("!daemonAlive") < body.index("fetchVideos(")
 
 
 def test_the_copy_stays_subscribed_after_a_reconnect():
@@ -1001,7 +1086,7 @@ def test_an_evicted_copy_disappears_from_the_list():
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     body = source[source.index("async function playLocal"):source.index("function switchToCopy")]
 
-    assert "drawLinks(knownLinks" in body
+    assert "drawAll(knownLinks" in body
 
 
 def test_a_video_with_nothing_to_play_closes_the_stage():
@@ -1010,16 +1095,19 @@ def test_a_video_with_nothing_to_play_closes_the_stage():
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     body = source[source.index("async function prepareVideo"):source.index("// --- Video cache on the device")]
 
-    assert "leaveStage()" in body
+    assert "leaveStage(" in body
 
 
 def test_the_saved_copy_is_marked_while_the_daemon_is_alive():
     # Otherwise the copy can be neither seen nor deleted while the computer works.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
-    body = source[source.index("function drawLinks"):source.index("async function loadLinks")]
+    body = source[source.index("function linkTile"):source.index("function tileOpen")]
 
     assert "if (offline)" not in body
     assert "savedForLink(link.id)" in body
+    # The marks are about the copy as much as about the video: they are drawn
+    # while the daemon is alive, not only offline.
+    assert "if (saved.length || daemonAlive)" in body
 
 
 def test_a_saved_copy_keeps_collecting_cues_while_the_daemon_is_alive():

@@ -2,10 +2,10 @@
 // and the subtitle layer. Pure logic lives in logic.js, here only DOM and network.
 
 import {
-  activeCueIndex, cacheLabel, cueLines, filterLinks, flipSwitch, formatTime, isForVideo,
-  languageText, linkTitle, matchesQuery, parsePositions, pendingAt, positionFor, readFontSize,
+  activeCueIndex, cueLines, filterLinks, flipSwitch, formatTime, isForVideo,
+  languageText, linkSeconds, matchesQuery, parsePositions, pendingAt, positionFor, readFontSize,
   readSwitches, rememberPosition, sharedUrl, SPARE_BYTES, copyState, copyVerdict, formatBytes,
-  mergeCues, percent, playSource, toggleExpanded, stageText, unwatchMessage, visibleLines,
+  mergeCues, percent, playSource, stageText, unwatchMessage, visibleLines,
   watchMessages,
 } from "./logic.js";
 
@@ -36,6 +36,10 @@ const els = {
   linksFilter: document.getElementById("links-filter"),
   linkForm: document.getElementById("link-form"),
   linkUrl: document.getElementById("link-url"),
+  playlistView: document.getElementById("playlist-view"),
+  playlistBack: document.getElementById("playlist-back"),
+  playlistTitle: document.getElementById("playlist-title"),
+  playlistLinks: document.getElementById("playlist-links"),
   stage: document.getElementById("stage"),
   video: document.getElementById("video"),
   overlay: document.getElementById("overlay"),
@@ -61,7 +65,6 @@ const ICONS = {
   // Spinner: a ring with a gap — it spins while the picture is downloading.
   spinner: '<circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
-  chevron: '<path d="M6 9l6 6 6-6"/>',
   // YouTube "TV": a rounded frame with a triangle inside.
   video: '<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.2l5.5 2.8-5.5 2.8z" fill="currentColor"/>',
   // List with a triangle — like a playlist on YouTube itself.
@@ -77,7 +80,6 @@ function iconMarkup(name) {
 const ICON_DOWNLOAD = iconMarkup("download");
 const ICON_DISK = iconMarkup("disk");
 const ICON_TRASH = iconMarkup("trash");
-const ICON_CHEVRON = iconMarkup("chevron");
 
 const state = {
   videoId: null,
@@ -115,13 +117,10 @@ let positions = parsePositions(store(POSITIONS_KEY));
 // must not go to the server for the same list.
 let knownLinks = [];
 let linksQuery = "";
-// Expanded cards: "link:<id>" on a link and "video:<id>" on a video under
-// which a copy lies. Everything is collapsed by default, and expansion lives
-// until a reload: it is an action for this viewing, not a device setting.
-let expandedKeys = [];
-// Cards that the search opened itself and the viewer collapsed back. It lives
-// until the query changes: otherwise the chevron on a found card would do nothing.
-let searchClosed = new Set();
+// The playlist whose screen is open, "" on the home screen. A playlist is a
+// place with its own screen, not a card that grows inside the grid: as a card
+// it would push the rest of the list down with every child.
+let playlistId = "";
 // Playlist videos: they are read from the device at startup and from the
 // daemon when it answers. Storing them is what lets a playlist open without
 // the daemon. `askedVideos` marks the ones the daemon was asked for in this
@@ -305,23 +304,6 @@ function button(text, onClick) {
   return node;
 }
 
-/**
- * Header button: a type icon before the title. The icon is part of the button
- * but not of its name: only the title is left for the screen reader.
- */
-function titledButton(icon, text, onClick) {
-  const node = button("", onClick);
-  const mark = document.createElement("span");
-  // The icon name becomes a class: style.css uses it to colour the video,
-  // the playlist and the other marks differently.
-  mark.className = `title-icon is-${icon}`;
-  mark.innerHTML = iconMarkup(icon);
-  mark.setAttribute("aria-hidden", "true");
-  node.append(mark, document.createTextNode(text));
-
-  return node;
-}
-
 /** Icon button: there is no caption on screen, so the name is needed for the finger and for hearing. */
 function iconButton(markup, label, onClick) {
   const node = button("", onClick);
@@ -371,10 +353,10 @@ function drawLinks(items, message) {
 
   if (!items.length) {
     // The daemon gave no links, but what was saved lies on the device: it is
-    // the list, and it can be searched too. The cards here are lonely — they
+    // the list, and it can be searched too. The tiles here are lonely — they
     // have no link of their own on screen, so the length stays with the copy.
     if (savedVideos.size) {
-      els.links.append(...savedRows([...savedVideos.values()]));
+      els.links.append(...savedTiles([...savedVideos.values()]));
 
       return;
     }
@@ -406,17 +388,13 @@ function drawLinks(items, message) {
   }
 
   for (const link of visible) {
-    els.links.append(linkCard(link));
+    els.links.append(linkTile(link));
   }
 
   // The walk is over all links, not the visible ones: otherwise a search by
   // video name would drop a playlist before learning its videos.
   for (const link of items) {
-    if (link.kind !== "playlist") {
-      continue;
-    }
-
-    if (expandedKeys.includes(linkKey(link.id)) || searching) {
+    if (link.kind === "playlist" && searching) {
       // A request after drawing: loadVideos redraws the list itself, and
       // calling it straight from the walk would nest drawing in drawing.
       queueMicrotask(() => loadVideos(link));
@@ -424,247 +402,327 @@ function drawLinks(items, message) {
   }
 }
 
-/**
- * Whether the card was opened by the search itself: not its title matched, but
- * a video name. The chevron closes such a card without touching expansions
- * made by the viewer.
- */
-function openedBySearch(link) {
-  const key = linkKey(link.id);
-
-  if (expandedKeys.includes(key) || searchClosed.has(key) || linksQuery.trim() === "") {
-    return false;
-  }
-
-  const byTitle = matchesQuery(link.title, linksQuery) || matchesQuery(link.url, linksQuery);
-
-  return !byTitle && videosFor(link).some((video) => matchesQuery(video.title, linksQuery));
+/** Draw everything that depends on links: the grid and, if open, the playlist screen. */
+function drawAll(items, message = "") {
+  drawLinks(items, message);
+  drawPlaylist(message);
 }
 
 /**
- * One link — one card: the title, and children under it. For a playlist the
- * children are videos, for a video — its copy. As separate tiles they read as
- * different list items, and it was unclear that the lower row belongs to the
- * one above.
+ * A message for the screen in front of the viewer: a failure on the playlist
+ * screen must not be written to the hidden home grid.
  */
-function linkCard(link) {
-  const item = document.createElement("li");
-  item.className = "card";
-
-  // Copies of this link live under it even with a live daemon: otherwise they
-  // could be neither seen nor deleted while the computer is running.
-  const saved = savedForLink(link.id);
-  const playlist = link.kind === "playlist";
-  // A match on the link title is visible in the header itself, and there is
-  // nothing to expand. A match on a video name is the opposite: without
-  // expanding, the found item would stay hidden under a collapsed row.
-  const byTitle = matchesQuery(link.title, linksQuery) || matchesQuery(link.url, linksQuery);
-  const key = linkKey(link.id);
-  const searchOpened = openedBySearch(link);
-  const open = expandedKeys.includes(key) || searchOpened;
-  // The length moves into the title only when there is one copy: in a playlist
-  // there are many behind one link, and one number would lie about the rest.
-  const only = !playlist && saved.length === 1 ? saved[0] : null;
-
-  const line = document.createElement("div");
-  line.className = "link-line";
-  const openButton = titledButton(
-    playlist ? "playlist" : "video",
-    linkTitle(link, only),
-    () => openCard(link),
-  );
-  // The marks are about the video and about the copy on the device: the copy
-  // plays without the daemon too, so its icon is needed even when the daemon
-  // is silent. A playlist has neither its own picture nor its own translation.
-  if (!playlist && (saved.length || daemonAlive)) {
-    openButton.append(...videoMarks(link, saved.length > 0));
-  }
-
-  line.append(openButton);
-  line.append(trashButton("delete link", () => dropLink(link)));
-
-  // The chevron is the last button of the header: expansion must not stand
-  // between the finger and deletion, otherwise both would be missed.
-  if (playlist || saved.length) {
-    line.append(chevronButton(open, () => toggleCard(
-      key,
-      playlist ? () => loadVideos(link) : null,
-      searchOpened,
-    )));
-  }
-
-  item.append(line);
-
-  if (!open) {
-    return item;
-  }
-
-  if (playlist) {
-    item.append(playlistChildren(link, byTitle));
-
-    return item;
-  }
-
-  const kids = document.createElement("div");
-  kids.className = "children";
-  // During a search only matching copies stay under the card; a match on the
-  // link title shows them all.
-  const records = byTitle
-    ? saved
-    : saved.filter((record) => matchesQuery(record.title, linksQuery));
-
-  for (const record of records) {
-    kids.append(copyLine(record, !only));
-  }
-
-  item.append(kids);
-
-  return item;
-}
-
-/** Copy row in the card: open from the device and remove it. */
-function copyLine(record, withDuration) {
-  const line = document.createElement("div");
-  line.className = "saved-line";
-  line.append(
-    button(
-      withDuration ? savedLabel(record) : cacheLabel(record.size),
-      () => play(record, { id: record.linkId, title: record.linkTitle }),
-    ),
-    trashButton("delete copy", () => dropCopy(record)),
-  );
-
-  return line;
-}
-
-/**
- * Playlist children. Videos come from the daemon: without them an expanded
- * card must still show what already lies on the device — copies.
- */
-function playlistChildren(link, all) {
-  const kids = document.createElement("div");
-  kids.className = "children";
-  const known = linkVideos.get(link.id);
-
-  if (known && known.error) {
-    kids.append(cardNote(`the playlist videos could not be read: ${known.error}`));
-  } else if (known) {
-    // When searching by video name only matches stay: the rest have nothing
-    // to do with the query. A match on the playlist title means all videos.
-    const videos = all
-      ? known.videos
-      : known.videos.filter((video) => matchesQuery(video.title, linksQuery));
-
-    if (!videos.length) {
-      kids.append(cardNote(all ? "the link has no videos" : "no matches in the playlist"));
-    }
-
-    for (const video of videos) {
-      kids.append(videoCard(video, link));
-    }
-
-    return kids;
-  } else if (loadingVideos.has(link.id)) {
-    kids.append(cardNote("reading videos…"));
-
-    return kids;
-  } else if (!daemonAlive) {
-    kids.append(cardNote("no daemon — the playlist videos are not on the device"));
-  }
-
-  // Playlist videos may be unknown even with a live daemon: then at least the
-  // copies that already exist stay under the card.
-  if (!known) {
-    const records = all
-      ? savedForLink(link.id)
-      : savedForLink(link.id).filter((item) => matchesQuery(item.title, linksQuery));
-
-    for (const record of records) {
-      kids.append(copyLine(record, true));
-    }
-  }
-
-  return kids;
-}
-
-/** A video inside a playlist: the copy under it is its child. */
-function videoCard(video, link) {
-  const saved = savedVideos.get(video.videoId);
-  const open = expandedKeys.includes(videoKey(video.videoId));
-
-  const item = document.createElement("div");
-  item.className = "card-row";
-
-  const line = document.createElement("div");
-  line.className = "video-line";
-  const playButton = titledButton(
-    "video",
-    episodeLabel(video),
-    () => play(video, { id: link.id, title: link.title }),
-  );
-  playButton.append(...videoMarks(video, Boolean(saved)));
-
-  line.append(playButton);
-
-  if (saved) {
-    line.append(chevronButton(open, () => toggleCard(videoKey(video.videoId))));
-  }
-
-  item.append(line);
-
-  if (saved && open) {
-    const kids = document.createElement("div");
-    kids.className = "children";
-    // The length already stands in the video caption: the copy only has to say where it is.
-    kids.append(copyLine(saved, false));
-    item.append(kids);
-  }
-
-  return item;
-}
-
-/** Chevron at the end of the header: expands and collapses the card's children. */
-function chevronButton(open, onClick) {
-  const node = iconButton(ICON_CHEVRON, open ? "collapse" : "expand", onClick);
-  node.classList.add("chevron");
-  node.setAttribute("aria-expanded", open ? "true" : "false");
-
-  return node;
-}
-
-const linkKey = (id) => `link:${id}`;
-const videoKey = (id) => `video:${id}`;
-
-/**
- * Expand or collapse a card. The state survives a redraw but not a reload:
- * otherwise every new copy would collapse the list under the finger.
- * `bySearch` — the card was opened by the search, not by the viewer: its
- * chevron collapses what was found without touching an earlier expansion.
- */
-function toggleCard(key, onOpen = null, bySearch = false) {
-  if (bySearch && !expandedKeys.includes(key)) {
-    searchClosed.add(key);
-  } else {
-    searchClosed.delete(key);
-    expandedKeys = toggleExpanded(expandedKeys, key);
-  }
-
-  drawLinks(knownLinks, "");
-
-  if (onOpen && expandedKeys.includes(key)) {
-    onOpen();
-  }
-}
-
-/** Card header: a video plays right away, a playlist expands. */
-function openCard(link) {
-  if (link.kind === "playlist") {
-    toggleCard(linkKey(link.id), () => loadVideos(link), openedBySearch(link));
+function report(message) {
+  if (playlistId && !els.playlistView.hidden) {
+    drawPlaylist(message);
 
     return;
   }
 
-  openLink(link.id);
+  drawLinks(knownLinks, message);
+}
+
+/**
+ * One link — one tile: a cover, the title and a row of marks. A playlist tile
+ * carries the playlist sign and the number of videos inside; pressing it opens
+ * their screen rather than playing anything, because a playlist is a place.
+ */
+function linkTile(link) {
+  const playlist = link.kind === "playlist";
+  const saved = savedForLink(link.id);
+  const item = document.createElement("li");
+  item.className = "tile";
+
+  const meta = document.createElement("div");
+  meta.className = "tile-meta";
+
+  if (playlist) {
+    meta.append(playlistMark(playlistCount(link)));
+  } else {
+    const seconds = linkSeconds(link, saved[0]);
+
+    if (seconds > 0) {
+      meta.append(timeMark(seconds));
+    }
+
+    // The marks are about the video and about the copy on the device: the
+    // copy plays without the daemon too, so its sign is needed even when the
+    // daemon is silent. A playlist has neither its own picture nor its own
+    // translation.
+    if (saved.length || daemonAlive) {
+      meta.append(...videoMarks(link, saved.length > 0));
+    }
+  }
+
+  meta.append(trashButton("delete link", () => dropLink(link)));
+
+  item.append(
+    tileOpen({
+      videoId: playlist ? firstChildId(link) : link.videoId || (saved[0] && saved[0].videoId),
+      title: link.title || link.url || "",
+      onClick: () => (playlist ? openPlaylist(link) : openLink(link.id)),
+    }),
+    meta,
+  );
+
+  return item;
+}
+
+/**
+ * The pressable part of a tile: its cover and its title. The marks and the
+ * trash stand outside, in their own row — a button cannot hold buttons.
+ */
+function tileOpen({ videoId, title, onClick }) {
+  const node = button("", onClick);
+  node.classList.add("tile-open");
+  node.append(preview(videoId));
+
+  const name = document.createElement("span");
+  name.className = "tile-title";
+  name.textContent = title;
+  node.append(name);
+
+  return node;
+}
+
+/**
+ * Cover of a tile. The daemon keeps it and gives it from its own cache: the
+ * page pulls nothing from the outside network, and without the daemon the
+ * blank stays rather than an empty frame.
+ */
+function preview(videoId) {
+  const frame = document.createElement("span");
+  frame.className = "preview";
+
+  if (!videoId) {
+    return frame;
+  }
+
+  const picture = document.createElement("img");
+  picture.className = "preview-image";
+  picture.src = `/v1/thumbs/${encodeURIComponent(videoId)}`;
+  picture.alt = "";
+  picture.loading = "lazy";
+  picture.decoding = "async";
+  // A missing cover is not a failure to report: the blank behind it is enough.
+  picture.addEventListener("error", () => picture.remove());
+  frame.append(picture);
+
+  return frame;
+}
+
+/** Length under the title: a tile without a time says less than one with it. */
+function timeMark(seconds) {
+  const mark = document.createElement("span");
+  mark.className = "tile-time";
+  mark.textContent = formatTime(seconds);
+
+  return mark;
+}
+
+/**
+ * The playlist sign with the number of videos inside. The number is shown when
+ * it is known — from a stored list or from copies on the device; "0" is
+ * knowledge too, and it is shown.
+ */
+function playlistMark(count) {
+  const mark = document.createElement("span");
+  mark.className = "playlist-mark";
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", count === null ? "playlist" : `playlist: ${count} videos`);
+  mark.innerHTML = iconMarkup("playlist");
+
+  if (count !== null) {
+    const number = document.createElement("span");
+    number.className = "playlist-count";
+    number.setAttribute("aria-hidden", "true");
+    number.textContent = String(count);
+    mark.append(number);
+  }
+
+  return mark;
+}
+
+/**
+ * How many videos lie inside a playlist; null — nobody knows yet. Without a
+ * read list and without copies the count would be an invention.
+ */
+function playlistCount(link) {
+  if (!linkVideos.has(link.id) && !savedForLink(link.id).length) {
+    return null;
+  }
+
+  return videosFor(link).length;
+}
+
+/** Cover for a playlist tile: the first video inside is the best preview of it. */
+function firstChildId(link) {
+  const known = linkVideos.get(link.id);
+
+  if (known && known.videos && known.videos.length) {
+    return known.videos[0].videoId;
+  }
+
+  const saved = savedForLink(link.id);
+
+  return saved.length ? saved[0].videoId : "";
+}
+
+/** A video inside a playlist: pressing it plays; a copy on the device deletes. */
+function videoTile(video, link) {
+  const saved = savedVideos.get(video.videoId);
+  const item = document.createElement("li");
+  item.className = "tile";
+
+  const meta = document.createElement("div");
+  meta.className = "tile-meta";
+
+  if (typeof video.duration === "number" && video.duration > 0) {
+    meta.append(timeMark(video.duration));
+  }
+
+  meta.append(...videoMarks(video, Boolean(saved)));
+
+  if (saved) {
+    meta.append(trashButton("delete copy", () => dropCopy(saved)));
+  }
+
+  item.append(
+    tileOpen({
+      videoId: video.videoId,
+      title: video.title || video.videoId,
+      onClick: () => play(video, {
+        id: link ? link.id : playlistId,
+        title: link ? link.title : els.playlistTitle.textContent,
+      }),
+    }),
+    meta,
+  );
+
+  return item;
+}
+
+/** Copies without links of their own: a tile for each, with the length inside. */
+function savedTiles(records) {
+  return records.map(copyTile);
+}
+
+/** A copy on the device with no link on screen: it plays and it deletes. */
+function copyTile(record) {
+  const item = document.createElement("li");
+  item.className = "tile";
+
+  const meta = document.createElement("div");
+  meta.className = "tile-meta";
+
+  if (typeof record.duration === "number" && record.duration > 0) {
+    meta.append(timeMark(record.duration));
+  }
+
+  meta.append(
+    copyMark(),
+    trashButton("delete copy", () => dropCopy(record)),
+  );
+
+  item.append(
+    tileOpen({
+      videoId: record.videoId,
+      title: record.title || record.videoId,
+      onClick: () => play(record, { id: record.linkId, title: record.linkTitle }),
+    }),
+    meta,
+  );
+
+  return item;
+}
+
+/**
+ * The screen of a playlist's videos. A playlist is a place with children: as
+ * a tile that grows in place it would push the rest of the grid down, and a
+ * list inside a card is exactly what the tiles left behind.
+ */
+function openPlaylist(link, push = true) {
+  if (playlistId === link.id && !els.playlistView.hidden) {
+    return;
+  }
+
+  playlistId = link.id;
+  els.playlistTitle.textContent = link.title || link.url || "";
+  els.home.hidden = true;
+  els.stage.hidden = true;
+  els.playlistView.hidden = false;
+
+  // Restoring the screen by the browser's "forward" must not lay down a
+  // second history step for the same place.
+  if (push) {
+    history.pushState({ playlist: link.id }, "");
+  }
+
+  drawPlaylist();
+  // The videos could be unknown here even with a live daemon: the tile was
+  // pressed before the prefetch answered.
+  loadVideos(link);
+}
+
+/** Back from the playlist screen to the grid: the browser's "back" calls the same. */
+function closePlaylist() {
+  if (!playlistId) {
+    return;
+  }
+
+  playlistId = "";
+  els.playlistView.hidden = true;
+  els.home.hidden = false;
+  drawLinks(knownLinks, "");
+}
+
+/** The videos of the open playlist: tiles, or the reason there are none. */
+function drawPlaylist(message = "") {
+  if (!playlistId) {
+    return;
+  }
+
+  const link = knownLinks.find((item) => item.id === playlistId) || null;
+  const known = linkVideos.get(playlistId);
+  const records = savedForLink(playlistId);
+
+  // The link was deleted elsewhere and nothing of it lies on the device: a
+  // screen with no way forward is worse than the grid.
+  if (!link && !known && !records.length) {
+    closePlaylist();
+
+    return;
+  }
+
+  els.playlistLinks.replaceChildren();
+
+  if (message) {
+    els.playlistLinks.append(row(message, ["empty"]));
+  }
+
+  if (known && known.error) {
+    els.playlistLinks.append(row(`the playlist videos could not be read: ${known.error}`, ["empty"]));
+  } else if (known) {
+    if (!known.videos.length) {
+      els.playlistLinks.append(row("the link has no videos", ["empty"]));
+    }
+
+    for (const video of known.videos) {
+      els.playlistLinks.append(videoTile(video, link));
+    }
+  } else if (loadingVideos.has(playlistId)) {
+    els.playlistLinks.append(row("reading videos…", ["empty"]));
+  } else if (!daemonAlive) {
+    els.playlistLinks.append(row("no daemon — the playlist videos are not on the device", ["empty"]));
+  }
+
+  // Playlist videos may be unknown even with a live daemon: then at least the
+  // copies that already exist stay on the screen.
+  if (!known) {
+    for (const record of records) {
+      els.playlistLinks.append(copyTile(record));
+    }
+  }
 }
 
 /**
@@ -714,7 +772,7 @@ async function loadVideos(link) {
   }
 
   loadingVideos.add(link.id);
-  drawLinks(knownLinks, "");
+  drawAll(knownLinks, "");
 
   try {
     await fetchVideos(link.id);
@@ -732,7 +790,7 @@ async function loadVideos(link) {
     }
   } finally {
     loadingVideos.delete(link.id);
-    drawLinks(knownLinks, "");
+    drawAll(knownLinks, "");
   }
 }
 
@@ -753,15 +811,6 @@ async function prefetchVideos(links) {
   }
 }
 
-/** Caption row inside a card: a div, not an li — there is no nested list here. */
-function cardNote(text) {
-  const node = document.createElement("div");
-  node.className = "empty";
-  node.textContent = text;
-
-  return node;
-}
-
 async function loadLinks() {
   // The previous list from the device matters more than the answer speed:
   // while the daemon thinks, the screen is already not empty, and a silent
@@ -770,7 +819,7 @@ async function loadLinks() {
 
   if (last && last.length) {
     offline = false;
-    drawLinks(last, "");
+    drawAll(last, "");
   }
 
   let data;
@@ -785,7 +834,7 @@ async function loadLinks() {
     // above them; otherwise one failed request left only the saved copies out
     // of the home, and video rows disappeared although the links themselves
     // had not gone anywhere.
-    drawLinks(last && last.length ? last : knownLinks, daemonAlive ? error.message : "");
+    drawAll(last && last.length ? last : knownLinks, daemonAlive ? error.message : "");
 
     return;
   }
@@ -796,7 +845,7 @@ async function loadLinks() {
   // with the wrong thing) must neither wipe the saved data nor pretend to be
   // an empty list.
   if (!Array.isArray(data.links)) {
-    drawLinks(last && last.length ? last : knownLinks, "the daemon answered without a list of links");
+    drawAll(last && last.length ? last : knownLinks, "the daemon answered without a list of links");
 
     return;
   }
@@ -807,7 +856,7 @@ async function loadLinks() {
     await putMeta(db, "links", links).catch(() => {});
   }
 
-  drawLinks(links, workerNote());
+  drawAll(links, workerNote());
 
   // The children of every playlist are stored right away, not when a card is
   // opened: without them the playlist is a title with nothing under it as
@@ -820,37 +869,6 @@ function savedForLink(linkId) {
   return [...savedVideos.values()]
     .filter((record) => record.linkId === linkId)
     .sort((left, right) => (right.savedAt || 0) - (left.savedAt || 0));
-}
-
-/**
- * Copies without links of their own: a card for each, with the length inside —
- * there is nowhere outside to take it from.
- */
-function savedRows(records) {
-  return records.map((record) => {
-    const item = document.createElement("li");
-    item.className = "card saved";
-    item.append(copyLine(record, true));
-
-    return item;
-  });
-}
-
-/**
- * Caption of a copy under its link. The title is not repeated here — it is
- * already drawn a row above; what is left is what is not there: the length,
- * the state and the place on the device.
- */
-function savedLabel(record) {
-  const parts = [];
-
-  if (typeof record.duration === "number" && record.duration > 0) {
-    parts.push(formatTime(record.duration));
-  }
-
-  parts.push(cacheLabel(record.size));
-
-  return parts.join(" · ");
 }
 
 /** Forget a copy: the database, the list and the tail of cues still being appended. */
@@ -907,8 +925,6 @@ async function dropLink(link) {
     await forgetCopy(record.videoId);
   }
 
-  expandedKeys = expandedKeys.filter((key) => key !== linkKey(link.id));
-
   // The list is edited in place: if the daemon died right after the deletion,
   // a request for the list would bring the deleted link back.
   const left = knownLinks.filter((item) => item.id !== link.id);
@@ -918,7 +934,7 @@ async function dropLink(link) {
   }
 
   drawCacheButton();
-  drawLinks(left, "");
+  drawAll(left, "");
 }
 
 /** Remove a copy from the device: space on the tablet runs out, and this must be possible. */
@@ -935,7 +951,7 @@ async function dropCopy(record) {
   // The switch on the stage lives by its own caption and without this would
   // keep showing the size of the deleted copy.
   drawCacheButton();
-  drawLinks(knownLinks, "");
+  drawAll(knownLinks, "");
 }
 
 async function addLink(event) {
@@ -1070,49 +1086,53 @@ function videoMarks(video, onDevice = false) {
   ].filter(Boolean);
 }
 
-function episodeLabel(video) {
-  const parts = [video.title || video.videoId];
-
-  if (typeof video.duration === "number") {
-    parts.push(formatTime(video.duration));
-  }
-
-  return parts.join(" · ");
-}
-
 /**
- * A playlist whose videos lie on the device opens without the daemon: that is
- * what they are kept on the device for. Returns whether the card was opened.
+ * A link was pressed. A video plays at once; a playlist — or a "video" that
+ * turned out to be a list — opens its own screen. Without the daemon only the
+ * device is left: known children of a playlist and saved copies.
  */
-function openStored(id) {
-  const link = knownLinks.find((item) => item.id === id);
-
-  if (!link || link.kind !== "playlist" || !linkVideos.has(id)) {
-    return false;
-  }
-
-  if (!expandedKeys.includes(linkKey(id))) {
-    expandedKeys = toggleExpanded(expandedKeys, linkKey(id));
-  }
-
-  drawLinks(knownLinks, "");
-
-  return true;
-}
-
 async function openLink(id) {
+  const link = knownLinks.find((item) => item.id === id) || null;
+  const saved = savedForLink(id);
+  const playlist = Boolean(link && link.kind === "playlist");
+
   if (!daemonAlive) {
-    if (openStored(id)) {
+    if (playlist) {
+      if (linkVideos.has(id) || saved.length) {
+        openPlaylist(link);
+      } else {
+        report("no daemon — the playlist videos are not on the device");
+      }
+
       return;
     }
 
-    // Videos come from the daemon, and it is gone: but copies of this link
-    // could already lie on the device, and the list shows them.
-    const saved = savedForLink(id);
+    // Videos come from the daemon, and it is gone: but a copy of this link
+    // could already lie on the device, and it plays.
+    if (saved.length) {
+      play(saved[0], { id, title: link ? link.title : saved[0].linkTitle });
 
-    drawLinks(knownLinks, saved.length
-      ? "no daemon — the list shows the saved videos of this link"
-      : "no daemon, this link's videos are not on the device");
+      return;
+    }
+
+    report("no daemon, this link's videos are not on the device");
+
+    return;
+  }
+
+  if (playlist) {
+    openPlaylist(link);
+
+    return;
+  }
+
+  // A single video is not a list but viewing right away: a button with one
+  // item would only make you press twice.
+  if (link && link.videoId) {
+    play(
+      { videoId: link.videoId, title: link.title, duration: link.duration },
+      { id, title: link.title },
+    );
 
     return;
   }
@@ -1123,41 +1143,31 @@ async function openLink(id) {
     data = await fetchVideos(id);
   } catch (error) {
     if (!daemonAlive) {
-      if (openStored(id)) {
-        return;
+      if (saved.length) {
+        play(saved[0], { id, title: link ? link.title : saved[0].linkTitle });
+      } else {
+        report("no daemon, this link's videos are not on the device");
       }
-
-      const saved = savedForLink(id);
-
-      drawLinks(knownLinks, saved.length
-        ? "no daemon — the list shows the saved videos of this link"
-        : "no daemon, this link's videos are not on the device");
 
       return;
     }
 
-    drawLinks(knownLinks, `failed to read the link: ${error.message}`);
+    report(`failed to read the link: ${error.message}`);
 
     return;
   }
 
   const videos = data.videos;
 
-  // A single video is not a list but viewing right away: a button with one
-  // item would only make you press twice.
   if (videos.length === 1) {
     play(videos[0], { id, title: data.title || "" });
 
     return;
   }
 
-  // Looks like a playlist turned up under the "video": expand its card instead
-  // of opening a separate screen — the list is the tree.
-  if (!expandedKeys.includes(linkKey(id))) {
-    expandedKeys = toggleExpanded(expandedKeys, linkKey(id));
-  }
-
-  drawLinks(knownLinks, "");
+  // Looks like a playlist turned up under the "video": its screen shows the
+  // videos in place of the home grid.
+  openPlaylist(link || { id, title: data.title || "" });
 }
 
 // --- Stage ----------------------------------------------------------------
@@ -1172,7 +1182,7 @@ async function play(video, link = {}) {
   // screen would pretend to be a breakdown, so the stage does not open, and
   // the home page says what is the matter.
   if (playSource(savedVideos.has(video.videoId), daemonAlive) === "none") {
-    drawLinks(knownLinks, "no daemon, this video is not on the device");
+    report("no daemon, this video is not on the device");
 
     return;
   }
@@ -1203,6 +1213,9 @@ async function play(video, link = {}) {
 
   els.title.textContent = state.title;
   els.home.hidden = true;
+  // The stage covers the playlist screen too: leaving it returns there, not
+  // to the grid.
+  els.playlistView.hidden = true;
   els.stage.hidden = false;
   // The stage opens paused on the video: the bar and the title are visible
   // while preparation goes on, and fade only when the picture is already playing.
@@ -1261,10 +1274,9 @@ async function prepareVideo() {
   } catch (error) {
     if (playSource(false, daemonAlive) === "none") {
       // The copy was counted, but the browser evicted it, and there is no
-      // daemon: the stage would open empty, so the message stays on the home
-      // page.
-      leaveStage();
-      drawLinks(knownLinks, "no daemon, this video is not on the device");
+      // daemon: the stage would open empty, so the message stays on the
+      // screen we return to.
+      leaveStage("no daemon, this video is not on the device");
 
       return;
     }
@@ -1361,7 +1373,7 @@ async function playLocal(videoId) {
     deleteVideo(db, videoId).catch(() => {});
     drawCacheButton();
     // The list row promised "on the device" — now that is no longer true.
-    drawLinks(knownLinks, "");
+    drawAll(knownLinks, "");
 
     return false;
   }
@@ -1753,7 +1765,7 @@ async function finishCopy(blob) {
   copy = null;
   savedVideos.set(record.videoId, record);
   drawCacheButton();
-  drawLinks(knownLinks, "");
+  drawAll(knownLinks, "");
 
   if (state.videoId === record.videoId) {
     // No message here: the floppy now carries the size, which says the video
@@ -2149,7 +2161,7 @@ function watchCopies() {
 
     openCache().then(() => {
       drawCacheButton();
-      drawLinks(knownLinks, "");
+      drawAll(knownLinks, "");
     });
   });
 }
@@ -2236,7 +2248,6 @@ function pickFontSize() {
 
 // --- Leaving the stage ----------------------------------------------------
 
-/** Return to the list: the browser's "back" button calls the same thing. */
 /**
  * Bring back the status bar and the title and start the timer for their exit.
  *
@@ -2256,7 +2267,8 @@ function wakeStage() {
   idleTimer = setTimeout(() => els.stage.classList.add("idle"), CONTROLS_IDLE_MS);
 }
 
-function leaveStage() {
+/** Return from the stage: to the open playlist screen or to the grid. The message is for that screen. */
+function leaveStage(message = "") {
   if (!state.videoId) {
     return;
   }
@@ -2296,7 +2308,9 @@ function leaveStage() {
   layerNodes().box.classList.add("hidden");
 
   els.stage.hidden = true;
-  els.home.hidden = false;
+  // A video opened from a playlist returns to that playlist, not to the grid.
+  els.playlistView.hidden = !playlistId;
+  els.home.hidden = Boolean(playlistId);
   // We left the stage — there is nothing to dim anymore, and the timer must
   // not outlive the exit.
   clearTimeout(idleTimer);
@@ -2310,7 +2324,7 @@ function leaveStage() {
   // at the same time ask the daemon for fresh readiness. Without the daemon
   // there is no one to ask, and the message about that matters more than the list.
   openCache()
-    .then(() => (daemonAlive ? loadLinks() : drawLinks(knownLinks, "")))
+    .then(() => (daemonAlive ? loadLinks() : drawAll(knownLinks, message)))
     .catch(() => {});
 }
 
@@ -2355,8 +2369,6 @@ async function boot() {
   els.linkForm.addEventListener("submit", addLink);
   els.linksFilter.addEventListener("input", () => {
     linksQuery = els.linksFilter.value;
-    // A new query means new matches: the earlier "collapsed" does not apply to them.
-    searchClosed = new Set();
     drawLinks(knownLinks, "");
   });
   els.toggleTarget.addEventListener("click", () => flipLine("target"));
@@ -2365,6 +2377,8 @@ async function boot() {
   // Same way as the browser button: the history step laid down on entering
   // the video is removed rather than left hanging behind.
   els.back.addEventListener("click", () => history.back());
+  els.playlistBack.innerHTML = iconMarkup("back");
+  els.playlistBack.addEventListener("click", () => history.back());
   els.fullscreen.addEventListener("click", toggleFullscreen);
   els.cache.addEventListener("click", toggleCache);
   els.fontSize.addEventListener("change", pickFontSize);
@@ -2381,10 +2395,42 @@ async function boot() {
   drawSwitches();
   drawFontSize();
 
-  // The episode list and the stage are one address, so the browser's "back"
-  // on its own would change nothing. Our own history step is laid down on
-  // entering a video, and returning along it brings back the list.
-  window.addEventListener("popstate", leaveStage);
+  // The grid, a playlist screen and the stage are one address, so the
+  // browser's "back" on its own would change nothing. Our own history steps
+  // are laid down on entering a playlist and a video; coming back along them
+  // restores the previous screen — the stage first, then the playlist, then
+  // the grid.
+  window.addEventListener("popstate", (event) => {
+    // A step back from the stage lands wherever it was opened from: the stage
+    // is left, and the screen underneath is decided by the open playlist.
+    if (state.videoId) {
+      leaveStage();
+
+      return;
+    }
+
+    const where = event.state || {};
+
+    // A step forward onto a video cannot restore it: the entry keeps only its
+    // identifier, not the title and the length the stage needs. Nothing to do.
+    if (where.videoId) {
+      return;
+    }
+
+    if (where.playlist) {
+      const link = knownLinks.find((item) => item.id === where.playlist);
+
+      if (link) {
+        openPlaylist(link, false);
+      }
+
+      return;
+    }
+
+    if (playlistId) {
+      closePlaylist();
+    }
+  });
   watchFullscreen();
   watchCopies();
 

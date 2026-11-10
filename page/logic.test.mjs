@@ -295,8 +295,8 @@ test("the subtitle size is remembered, and rubbish means the usual one", () => {
 // --- Video cache on the device -----------------------------------------
 
 import {
-  cacheLabel, copyState, copyVerdict, formatBytes, linkTitle, mergeCues,
-  percent, playSource, toggleExpanded,
+  copyState, copyVerdict, formatBytes, linkSeconds, mergeCues,
+  percent, playSource,
 } from "./logic.js";
 
 test("bytes are shown the way a person reads them", () => {
@@ -351,39 +351,18 @@ test("the cache switch says what it is doing", () => {
   assert.equal(copyState({ failed: true, size: 1000 }), "error");
 });
 
-test("a saved episode is marked with its size", () => {
-  assert.equal(cacheLabel(419430400), "on the device · 400 MB");
-  assert.equal(cacheLabel(0), "on the device");
-});
-
-test("a link row carries the length of its only copy", () => {
-  // The length of the only copy is the video's length, and it must stand next
-  // to the title, not as a separate row.
-  assert.equal(linkTitle({ title: "Ролик" }, { duration: 960 }), "Ролик · 16:00");
-  // No copy — the row stays one, without an invented length.
-  assert.equal(linkTitle({ title: "Ролик" }), "Ролик");
-  assert.equal(linkTitle({ title: "Ролик" }, { duration: 0 }), "Ролик");
-  // The title did not arrive — show the address, not an empty string.
-  assert.equal(linkTitle({ url: "https://youtu.be/x" }), "https://youtu.be/x");
-});
-
-test("a link row carries the length the daemon remembered", () => {
-  // The daemon remembers the length when a link is added: without a copy on
-  // the device the row used to say nothing about the duration.
-  assert.equal(linkTitle({ title: "Ролик", duration: 960 }), "Ролик · 16:00");
+test("a link knows its length from its copy or from the daemon", () => {
+  // The length of a copy is the length of the video itself: it wins over what
+  // the daemon remembered when the link was added.
+  assert.equal(linkSeconds({ duration: 900 }, { duration: 960 }), 960);
+  // No copy — the length the daemon remembered.
+  assert.equal(linkSeconds({ duration: 960 }), 960);
   // A copy without a length must not erase the server one.
-  assert.equal(linkTitle({ title: "Ролик", duration: 960 }, { duration: 0 }), "Ролик · 16:00");
-  // The server does not know the length — nothing to invent.
-  assert.equal(linkTitle({ title: "Ролик", duration: null }), "Ролик");
-});
-
-test("cards are toggled one at a time and nothing is open at start", () => {
-  // Expansion lives only until a reload: the list opens collapsed, and a card
-  // is expanded with a finger, one place at a time.
-  assert.deepEqual(toggleExpanded([], "link:a"), ["link:a"]);
-  assert.deepEqual(toggleExpanded(["link:a"], "link:b"), ["link:a", "link:b"]);
-  assert.deepEqual(toggleExpanded(["link:a", "link:b"], "link:a"), ["link:b"]);
-  assert.deepEqual(toggleExpanded(null, "link:a"), ["link:a"]);
+  assert.equal(linkSeconds({ duration: 960 }, { duration: 0 }), 960);
+  // A playlist has no single length, and an old link may have none: the tile
+  // shows no time rather than a made-up one.
+  assert.equal(linkSeconds({ title: "Список" }), 0);
+  assert.equal(linkSeconds(null), 0);
 });
 
 test("saved and arrived cues are merged by their number", () => {
