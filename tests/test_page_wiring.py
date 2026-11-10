@@ -509,6 +509,21 @@ def test_a_translation_is_a_check_a_spinner_or_a_clock():
     assert "translationMark(translation, " in marks
 
 
+def test_one_clock_is_enough_when_both_the_picture_and_the_translation_wait():
+    # The picture stands behind the download in flight, the translation behind the
+    # one translator: two identical clocks side by side repeat the same word and do
+    # not tell which is which. The card keeps one clock — the picture's.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+
+    mark = source[source.index("function translationMark"):source.index("function newMark")]
+    assert "pictureWaits" in mark
+    assert 'translation === "queued"' in mark
+
+    marks = source[source.index("function videoMarks"):source.index("async function openLink")]
+    assert 'video.state === "waiting"' in marks
+    assert "translationMark(translation, pictureSpins, pictureWaits)" in marks
+
+
 def test_an_untouched_video_is_marked_new():
     # "new" — nothing has been done to the video yet: neither a picture nor a
     # translation. As soon as even one mark appears, the icon disappears by

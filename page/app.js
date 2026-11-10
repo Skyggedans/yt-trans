@@ -1104,12 +1104,16 @@ function translationState(video) {
 
 /**
  * The translation mark: a check for a finished track, a spinner for a working
- * job, a clock for one that waits its turn. The picture's spinner already says
- * that work is under way, and a second ring next to it would be the same
- * motion twice; a check still shows — it is not motion.
+ * job, a clock for one that waits its turn. The picture already draws a spinner
+ * while work is under way and a clock while it waits its turn; the same mark
+ * twice would only take room, so only the translation that still adds something
+ * is drawn.
  */
-function translationMark(translation, pictureSpins = false) {
-  if (pictureSpins && translation !== "done") {
+function translationMark(translation, pictureSpins = false, pictureWaits = false) {
+  if (
+    translation !== "done"
+    && (pictureSpins || (pictureWaits && translation === "queued"))
+  ) {
     return null;
   }
 
@@ -1152,12 +1156,15 @@ function videoMarks(video, onDevice = false) {
   const translation = translationState(video);
   const untouched = video.state === "absent" && translation === "none";
   // The copy replaces the picture's mark: while it lies on the device, no
-  // spinner of the picture is drawn, so the translation keeps its own.
+  // spinner of the picture is drawn, so the translation keeps its own. The
+  // picture's clock and the translation's clock say the same thing — one is
+  // enough, and it is the picture's: it is the mark the card shows first.
   const pictureSpins = !onDevice && video.state === "preparing";
+  const pictureWaits = !onDevice && video.state === "waiting";
 
   return [
     onDevice ? copyMark() : stateMark(video.state),
-    translationMark(translation, pictureSpins),
+    translationMark(translation, pictureSpins, pictureWaits),
     untouched && !onDevice ? newMark() : null,
   ].filter(Boolean);
 }
