@@ -41,6 +41,35 @@ def test_the_same_authority_is_another_spelling_of_ourselves():
     assert not helper_app.same_origin("http://127.0.0.1:8756", None)
 
 
+async def test_the_list_names_what_the_daemon_is_doing(manager, client):
+    from helper.jobs import Stage
+
+    job = manager.get_or_create("abcdefghijk", "ru", True)
+    job.stage = Stage.ASR
+
+    body = (await client.get("/v1/jobs")).json()
+
+    # The per-video endpoint answers only when the video is already known; the
+    # list answers the first question — which video is it busy with right now.
+    assert body["jobs"] == [
+        {
+            "videoId": "abcdefghijk",
+            "title": "",
+            "stage": "asr",
+            "waiting": None,
+            "total": 0,
+            "translated": 0,
+            "error": None,
+        }
+    ]
+
+
+async def test_a_foreign_page_cannot_list_jobs(client):
+    response = await client.get("/v1/jobs", headers={"Origin": "http://evil.example"})
+
+    assert response.status_code == 403
+
+
 async def test_the_page_served_by_the_daemon_may_call_the_api(client):
     # 404, not 403: the request reached the handler and found no job.
     response = await client.get(

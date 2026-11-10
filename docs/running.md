@@ -193,6 +193,44 @@ the units at the source; option B is a fallback if you don't want anything in th
 manager to change except the daemon, and root and a second unit file are not
 scary.
 
+## What the daemon is doing right now
+
+The cards answer for each video; to see the whole daemon at once, there is a list of jobs —
+which video is being recognized, which is being translated, and who stands in line:
+
+```sh
+cd ~/Work/yt-trans
+python3 -m helper.status             # one look
+watch -n 2 python3 -m helper.status  # live
+```
+
+```
+daemon https://127.0.0.1:8756: 12 jobs, 10 done
+card: free 824 MiB, busy: no; the translator asks for 17800 MiB
+stage          progress  video        title
+recognizing    -         hwOZYofItQU  Kamiondžije d.o.o. | Sezona 1 - Epizoda 7
+translating    12/683    lIIL2z_Ot48  Kamiondžije d.o.o. | Sezona 1 - Epizoda 8
+queued (gpu)   -         WiVPuikrEoA  Kamiondžije d.o.o. | Sezona 1 - Epizoda 9
+```
+
+Work goes first, then the line. `queued (gpu)` means the video waits for the graphics card:
+recognition and translation take it in turn, one at a time. The `card:` line explains why the
+line is not moving — the translator asks for 17.8 GiB, and only what the desktop left is free.
+`--all` adds the finished jobs; without it they stay in the count in the first line.
+“Nothing is being recognized or translated” means the daemon is idle, not that it is down:
+a silent daemon is reported as `no daemon at …`.
+
+The command reads the address and the TLS setting from the daemon's own config, so it works
+over both http and https; the certificate is pinned to the one the config names. It appeared
+together with `GET /v1/jobs`: an older running build answers that address with 404, and the
+command says so instead of showing an empty list — restart the daemon (see “After an update”).
+
+The same list is one request, without guessing per-video addresses:
+
+```sh
+curl -sk https://127.0.0.1:8756/v1/jobs | jq .
+```
+
 ## Which language the daemon chose
 
 The daemon decides the speech language itself for each video. The Whisper detector listens to up to

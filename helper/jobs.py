@@ -2366,3 +2366,23 @@ class JobManager:
             "jobs": len(self._jobs),
             "stages": {v: sum(j.stage is v for j in self._jobs.values()) for v in Stage},
         }
+
+    def overview(self) -> list[dict]:
+        """Every job in one line: what the daemon is doing, and for which video.
+
+        The per-video snapshot carries the cues and the language decision, which
+        a status view does not need; the title is here because a video id tells
+        a person nothing.
+        """
+        return [
+            {
+                "videoId": job.video_id,
+                "title": job.info.title if job.info else "",
+                "stage": job.stage.value,
+                "waiting": job.waiting,
+                "total": len(job.cues),
+                "translated": sum(c.translated for c in job.cues),
+                "error": job.error,
+            }
+            for job in self._jobs.values()
+        ]

@@ -211,6 +211,18 @@ async def create_job(payload: dict) -> dict:
     return {"videoId": job.video_id, "stage": job.stage.value}
 
 
+@app.get("/v1/jobs", dependencies=[Depends(guard)])
+async def job_list() -> dict:
+    """What the daemon is doing right now: every job, one line each.
+
+    The per-video endpoint answers about one video, and to ask it one must
+    already know which. The list answers the first question the owner has:
+    which video is being recognized or translated, and which ones stand in line
+    for the card.
+    """
+    return {"jobs": manager.overview()}
+
+
 @app.get("/v1/jobs/{video_id}", dependencies=[Depends(guard)])
 async def job_snapshot(video_id: str) -> dict:
     job = manager.get(video_id)
