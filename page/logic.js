@@ -46,7 +46,7 @@ export function stageText(stage, state) {
 
   if (stage === "queued") {
     return data.waiting === "gpu"
-      ? "waiting for the GPU: another job is using it"
+      ? "waiting for the GPU: it is busy"
       : "queued…";
   }
 

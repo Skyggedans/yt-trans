@@ -438,6 +438,18 @@ def test_a_picture_on_disk_is_a_floppy_and_a_downloading_one_spins():
     assert "@keyframes spin" in css
 
 
+def test_a_picture_standing_in_line_shows_the_clock_not_the_spinner():
+    # Downloads go one at a time: the videos behind the one in flight are not being
+    # prepared right now. The spinner would promise work that is not happening; the
+    # clock says "waiting its turn", exactly as it does for a translation in the queue.
+    source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
+
+    assert 'waiting: "clock"' in source
+    assert "the picture is waiting its turn" in source
+    assert 'current.state === "waiting"' in source
+    assert "waiting for the picture's turn" in source
+
+
 def test_the_floppy_means_a_copy_on_the_device_not_the_daemons_cache():
     # The viewer does not care about the server cache: the floppy answers the
     # question "what will play even without the computer". That is why the copy

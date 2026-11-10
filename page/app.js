@@ -1025,10 +1025,13 @@ async function addLink(event) {
 // the computer too, and the server cache is not for the viewer to see. A check
 // would promise more — it is for a finished translation. A downloading picture
 // is a spinner: the motion speaks for itself, without a word that would have
-// to be read in every row.
-const VIDEO_STATE_ICONS = { preparing: "spinner" };
+// to be read in every row. Downloads go one at a time, and the videos behind
+// the one in flight are not being prepared right now: they wait their turn, and
+// the clock says so — the same clock as for a translation in the queue.
+const VIDEO_STATE_ICONS = { preparing: "spinner", waiting: "clock" };
 const VIDEO_STATE_LABELS = {
   preparing: "the picture is being prepared",
+  waiting: "the picture is waiting its turn",
 };
 const VIDEO_STATE_WORDS = {
   error: "did not download",
@@ -1391,7 +1394,9 @@ async function prepareVideo() {
       return;
     }
 
-    note("preparing the picture…");
+    // One download at a time: the videos behind another one are in line, not being
+    // prepared, and the line says which of the two it is.
+    note(current.state === "waiting" ? "waiting for the picture's turn…" : "preparing the picture…");
     videoTimer = setTimeout(async () => {
       try {
         step(await api(`/v1/videos/${encodeURIComponent(videoId)}`));

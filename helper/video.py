@@ -24,7 +24,7 @@ VIDEO_TIMEOUT = 1800.0
 
 @dataclass(frozen=True)
 class VideoStatus:
-    state: str  # absent | preparing | ready | error
+    state: str  # absent | waiting | preparing | ready | error
     message: str = ""
     path: Path | None = None
 
@@ -51,6 +51,9 @@ class VideoStore:
         # One download at a time for the whole daemon: two parallel downloaders split
         # the bandwidth and both fail to make it by the start of viewing.
         self._one_at_a_time = asyncio.Semaphore(1)
+        # Who holds the one slot right now. The rest of the "preparing" ones stand in line:
+        # for the card they are waiting, not being prepared — see status().
+        self._active: str | None = None
 
     def path(self, video_id: str) -> Path:
         return self.directory / f"{video_id}.mp4"
@@ -68,20 +71,27 @@ class VideoStore:
         if state == "ready":
             state = "absent"
 
+        # Downloads go one at a time, and a video behind the one in flight is not being
+        # prepared right now. The card draws the clock for it rather than the spinner,
+        # which would promise work that is not happening.
+        if state == "preparing" and self._active not in (None, video_id):
+            state = "waiting"
+
         return VideoStatus(state, self._errors.get(video_id, ""))
 
     def ensure(self, video_id: str, *, cookies: Path | None = None) -> VideoStatus:
         """Start preparing if it isn't already. Returns immediately, without waiting."""
         status = self.status(video_id)
 
-        if status.state in ("ready", "preparing"):
+        # "waiting" is already in line: a second task for it would be a second download.
+        if status.state in ("ready", "preparing", "waiting"):
             return status
 
         self._states[video_id] = "preparing"
         self._errors.pop(video_id, None)
         self._tasks[video_id] = asyncio.create_task(self._prepare(video_id, cookies))
 
-        return VideoStatus("preparing")
+        return self.status(video_id)
 
     async def settled(self, video_id: str) -> VideoStatus:
         task = self._tasks.get(video_id)
@@ -97,6 +107,8 @@ class VideoStore:
 
         try:
             async with self._one_at_a_time:
+                self._active = video_id
+
                 try:
                     # Anonymously, like everything else: YouTube may ban a yt-dlp
                     # account, so cookies go only where it's impossible without them.
@@ -113,6 +125,8 @@ class VideoStore:
                     await asyncio.to_thread(
                         self._fetch, video_id, target, VIDEO_TIMEOUT, cookies=cookies
                     )
+                finally:
+                    self._active = None
 
             self._states[video_id] = "ready"
             self.evict()

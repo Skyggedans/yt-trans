@@ -342,6 +342,9 @@ class FakeLease:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.holders: list = []
+        # When set, acquire stands here until the event is opened: the way the real
+        # semaphore keeps a second job out while the first one translates.
+        self.gate: asyncio.Event | None = None
 
     def claim_model(self, name: str) -> None:
         self.calls.append(("claim", name))
@@ -352,6 +355,9 @@ class FakeLease:
     @contextlib.asynccontextmanager
     async def acquire(self, need_mib: int, *, model: str | None = None, wait: bool = True):
         from helper.gpulease import _Holder
+
+        if self.gate is not None:
+            await self.gate.wait()
 
         holder = _Holder()
         self.calls.append(("acquire", need_mib, model))

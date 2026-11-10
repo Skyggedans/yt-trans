@@ -32,7 +32,7 @@ test("a gap is where the translation has not arrived yet", () => {
 });
 
 test("each stage has its own words, and a done job says nothing", () => {
-  assert.equal(stageText("queued", { waiting: "gpu" }), "waiting for the GPU: another job is using it");
+  assert.equal(stageText("queued", { waiting: "gpu" }), "waiting for the GPU: it is busy");
   assert.equal(stageText("queued", {}), "queued…");
   assert.equal(stageText("probing", {}), "reading the video…");
   assert.equal(stageText("fetching", {}), "downloading the audio…");

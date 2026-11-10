@@ -69,8 +69,10 @@ async def test_pipeline_runs_an_asr_video_to_done(manager, pipeline):
 
     # The real _pipeline: the same stages the viewer sees, and not a single network call.
     assert job.stage is Stage.DONE
+    # The second "queued" is the translator's turn: the lease is one for the whole daemon,
+    # and the work starts only when it is granted.
     assert [event["stage"] for event in job.events if event["type"] == "state"] == [
-        "probing", "queued", "fetching", "asr", "translating", "done",
+        "probing", "queued", "fetching", "asr", "queued", "translating", "done",
     ]
     assert pipeline.names() == ["probe", "audio", "asr", "translate"]
     # The worker is started by the real _run_asr with the job's audio, and its reply is parsed by the real code.
@@ -104,6 +106,34 @@ async def test_pipeline_takes_a_serbian_author_track_without_asr(manager, pipeli
     assert [call[0] for call in pipeline.lease.calls] == ["claim", "acquire", "release"]
     assert [key.track_fingerprint for key in pipeline.cache.puts] == ["manual:sr"]
     assert [cue.src for cue in job.cues] == ["Zdravo svima."]
+
+
+async def test_a_translation_waiting_for_the_card_is_queued(manager, pipeline):
+    # One translator at a time: while another job translates, this one stands in line for
+    # the card. Waiting is not work — the card must show the clock, and the stage line
+    # must say "waiting for the GPU" rather than "translating 0 of N".
+    from helper.jobs import JobCue
+
+    job = manager.get_or_create(VIDEO, "ru", True)
+    job.cues = [JobCue(index=0, start=0.0, end=2.0, src="Dobar dan.")]
+    pipeline.lease.gate = asyncio.Event()
+
+    task = asyncio.create_task(pipeline.runner._finish_translation(job))
+    await asyncio.sleep(0)
+
+    assert job.stage is Stage.QUEUED
+    assert job.waiting == "gpu"
+    assert manager.translation_state(VIDEO) == "queued"
+
+    pipeline.lease.gate.set()
+    await task
+
+    # The lease is granted and the stage turns to work: the clock gives way to the spinner.
+    assert [event.get("stage") for event in job.events if event["type"] == "state"] == [
+        "queued", "translating", "done",
+    ]
+    assert job.stage is Stage.DONE
+    assert manager.translation_state(VIDEO) == "done"
 
 
 async def test_a_resumed_asr_keeps_its_transcript_when_the_paused_audio_stays(

@@ -164,8 +164,9 @@ A single video opens immediately, without a screen of one item.
 
 The marks are the same on both screens: floppy disk — a copy already lies on the device and will
 play immediately, even without the computer; spinner — the picture is downloading or the translation
-is being prepared right now; clock — the translation is waiting its turn, while the computer is busy
-with another video; checkmark — the translation is already done and there is nothing to wait for;
+is being prepared right now; clock — the picture or the translation is waiting its turn: downloads
+go one at a time, and the translator too, so the rest stand behind the one that is working; checkmark —
+the translation is already done and there is nothing to wait for;
 “did not download” — try again; “new” — the video has not been prepared yet and is waiting its turn.
 The marks are one quiet grey and are told apart by their shape — a floppy, a check, a spinner,
 a clock, a trash: colour over the cover would fight the picture. The trash
@@ -252,7 +253,7 @@ It occupies its own space entirely, not according to the common ceiling from the
 |---|---|---|
 | the page does not open at all | the daemon listens on loopback, or linger is not enabled | “Enable the network” above, then `systemctl --user restart yt-trans` |
 | empty screen | the page did not load fully or the browser keeps an old copy | refresh the page; cache — “clear site data” |
-| “preparing the picture…” does not end | the download failed or is waiting its turn | `journalctl --user -u yt-trans -f` — the cause is there |
+| “preparing the picture…” or “waiting for the picture's turn…” does not end | the download failed or is waiting behind another one | `journalctl --user -u yt-trans -f` — the cause is there |
 | “the video did not download” | YouTube refused: age, deleted video, network | retry later; 18+ videos require an account, see [`README.md`](../README.md) |
 | 403 in the browser instead of the page | the request came from a foreign origin | open the page at the daemon's address, not from a foreign tab |
 | Chrome says “Connection is not secure” | `ca.crt` is not installed on the tablet, or the certificate was issued for the wrong address | reissue `packaging/make-tls.sh` with the address you open the page by, and install the new `ca.crt` |

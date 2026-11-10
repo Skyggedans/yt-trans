@@ -260,7 +260,8 @@ class Job:
         # with the video this is the job key in the registry: each variant has its own job.
         self.use_author_track = use_author_track
         self.stage = Stage.QUEUED
-        # What the job is waiting for in the queue: "gpu" — the graphics card for recognition.
+        # What the job is waiting for in the queue: "gpu" — the graphics card, for
+        # recognition or for the translator.
         self.waiting: str | None = None
         self.error: str | None = None
         # Whether the failure can pass by itself: network, 403, rate limiting — yes; a live
@@ -1343,13 +1344,19 @@ class JobRunner:
 
     async def _finish_translation(self, job: Job) -> None:
         """Translate the missing cues and, if everything is ready, cache the track."""
-        job._set_stage(Stage.TRANSLATING, total=len(job.cues))
-
         # There is nothing to translate — for example, not a word was recognized in the video.
         # Then the lease for the translator is not needed, and if taken, it could send the job
         # into a pause without a single cue, and the resume would start with downloading
         # the audio and recognition anew — on every round while the card is occupied.
-        if any(not c.translated for c in job.cues):
+        if not any(not c.translated for c in job.cues):
+            job._set_stage(Stage.TRANSLATING, total=len(job.cues))
+        else:
+            # One translator at a time: while another job translates, this one stands in line
+            # for the card. Waiting is not work — the card shows the clock, and the stage line
+            # says "waiting for the GPU" rather than "translating 0 of N". The work starts only
+            # when the lease is granted; the stage turns there, after the admission.
+            job._set_stage(Stage.QUEUED, waiting="gpu")
+
             try:
                 # model= is mandatory: if our translator is already resident, there is no need
                 # to ask for memory for it — otherwise admission would require 17.8 GB free
@@ -1357,6 +1364,7 @@ class JobRunner:
                 async with self._lease.acquire(
                     self._config.translator_vram_mib, model=self._mt_model
                 ) as held:
+                    job._set_stage(Stage.TRANSLATING, total=len(job.cues))
                     await self._translate(job, held)
             except Preempted:
                 # Giving up the card, we must free it too. Our keep_alive is 60 seconds, that

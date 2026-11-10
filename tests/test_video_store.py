@@ -44,6 +44,37 @@ async def test_the_first_ask_starts_the_download_and_settles_ready(tmp_path):
     assert calls == [(VIDEO, 1800.0, None)]
 
 
+async def test_a_download_standing_in_line_waits_rather_than_prepares(tmp_path):
+    # One download at a time: the videos behind it are not being prepared right now.
+    # Their cards must show the clock — waiting its turn — rather than the spinner,
+    # which would promise work that is not happening.
+    import threading
+
+    started = threading.Event()
+    gate = threading.Event()
+    other = "lmnopqrstuv"
+
+    def fetch(video_id, target, timeout, *, cookies=None):
+        if video_id == VIDEO:
+            started.set()
+            gate.wait(5)
+
+        target.write_bytes(b"mp4")
+
+    store = VideoStore(tmp_path, fetch=fetch)
+    store.ensure(VIDEO)
+    assert await asyncio.to_thread(started.wait, 5)
+
+    assert store.ensure(other).state == "waiting"
+    assert store.status(other).state == "waiting"
+    # The one that downloads is preparing, not waiting behind itself.
+    assert store.status(VIDEO).state == "preparing"
+
+    gate.set()
+    assert (await store.settled(VIDEO)).state == "ready"
+    assert (await store.settled(other)).state == "ready"
+
+
 async def test_a_second_ask_while_preparing_does_not_start_another_download(tmp_path):
     calls = []
 
