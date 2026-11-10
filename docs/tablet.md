@@ -178,8 +178,9 @@ The videos of a playlist are read from the daemon once and kept on the tablet: i
 without the daemon, and with it the list is refreshed when the screen opens.
 
 On the stage, top left — back to list, with the video title right next to it;
-from there the row goes right without a pause: the work-progress line, **cache**,
-**⛶**, and at the end the RU and CNR line toggles with the subtitle size list.
+from there the row goes right without a pause: the work-progress line, then the
+RU and CNR line toggles with the subtitle size list, and the row ends with
+**cache** and **⛶** — the rightmost buttons.
 The title takes one line and is cut off with an ellipsis when the name is long.
 The work-progress line is one, it does not lie over the frame,
 and different messages in it are separated by dots **•**: what is being prepared, in what

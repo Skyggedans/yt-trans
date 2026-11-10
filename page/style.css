@@ -420,15 +420,16 @@ input {
   display: none;
 }
 
-/* The status lives in the top bar left of the buttons, on one line: over the
+/* The status lives at the right end of the top bar, on one line: over the
    frame it argued with the subtitles, and separate lines took more room than
-   they said. render() puts the dots between messages. It is right-aligned
-   against the buttons: a longer message grows to the left, and the buttons
-   keep their place under the finger. */
+   they said. render() puts the dots between messages. It is pressed to the
+   bar's edge: a longer message grows to the left, and the line switches keep
+   their place under the finger. */
 #status {
   min-width: 0;
   max-width: min(46vw, 480px);
   flex: 0 1 auto;
+  margin-left: auto;
   overflow: hidden;
   color: var(--muted);
   font-size: 15px;
@@ -459,8 +460,9 @@ input {
   pointer-events: none;
 }
 
-/* The two line switches — at the right end of the top row: below they are
-   covered by the player's own controls. */
+/* The right end of the top row: the line switches, the size list, and behind
+   them the frame-wide buttons — the copy and ⛶. Below they are covered by the
+   player's own controls. */
 #lines {
   display: flex;
   gap: 8px;
@@ -476,13 +478,20 @@ input {
   line-height: inherit;
 }
 
+/* The copy button carries an icon and, once saved, its size label: they stand
+   in a row. */
 #lines button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: rgba(20, 20, 24, .82);
 }
 
 /* A switched-off line dims but stays in place: otherwise the button would
-   jump under the finger. */
-#lines button[aria-pressed="false"] {
+   jump under the finger. Only the line toggles take this state — the copy
+   button reports its own work through the same attribute. */
+#toggle-target[aria-pressed="false"],
+#toggle-study[aria-pressed="false"] {
   opacity: .45;
 }
 
@@ -514,9 +523,9 @@ input {
 }
 
 /* The top of the stage is one row: the bar takes the free space from the left,
-   the line switches close it on the right. Nothing is reserved between them:
-   the copy button and the switches stand in the same row, and the bar's last
-   button ends where the language toggles begin. */
+   and the line switches close it on the right, with the copy button and ⛶
+   behind them — the row ends with the frame buttons. Nothing is reserved
+   between them: the bar's right end meets the toggles without a void. */
 #stage-top {
   position: absolute;
   left: 12px;
@@ -527,27 +536,15 @@ input {
   gap: 8px;
 }
 
-/* The bar: on the left the way back with the title attached to it, on the
-   right the status and the whole-frame buttons. The title gives way first, so
-   a long status is cut off rather than creeping under the switches. */
+/* The bar: the way back with the title attached to it, and the status at its
+   right end. The title gives way first, so a long status is cut off rather
+   than creeping under the switches. */
 #stage-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1;
   min-width: 0;
-}
-
-/* The right-hand group is pressed to the bar's edge: the buttons stand where
-   the thumb looks for them whatever the length of the message. On a narrow
-   screen it gives way: the status shrinks, the buttons do not. */
-#stage-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
 }
 
 #stage-bar button {

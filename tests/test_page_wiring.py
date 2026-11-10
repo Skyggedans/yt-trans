@@ -111,7 +111,7 @@ def test_the_title_is_attached_to_the_back_arrow_on_the_left():
 
     assert 'id="title"' in bar
     assert bar.index('id="back"') < bar.index('id="title"')
-    assert bar.index('id="title"') < bar.index('id="stage-actions"')
+    assert bar.index('id="title"') < bar.index('id="status"')
 
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
     title = re.search(r"#title \{(.*?)\}", css, re.S).group(1)
@@ -124,32 +124,36 @@ def test_the_title_is_attached_to_the_back_arrow_on_the_left():
     assert "bottom:" not in title
 
 
-def test_the_buttons_and_the_status_are_pinned_to_the_right():
-    # The whole-frame buttons and the status text live on the right: the left
-    # half of the bar belongs to the way back and the title.
+def test_the_frame_buttons_close_the_row_past_the_switches():
+    # The whole-frame buttons — copy and ⛶ — stand behind the line switches and
+    # the size list, at the far right of the row: the status keeps the right end
+    # of the bar, and the frame buttons are what the row ends with.
     html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
-    bar = stage_bar(html)
-    actions = bar[bar.index('id="stage-actions"'):]
+    start = html.index('id="stage-top"')
+    row = html[start:html.index("</section>", start)]
 
-    assert 'id="fullscreen"' in actions
-    assert 'id="cache"' in actions
-    assert 'id="status"' in actions
-    # The buttons keep the outer edge, so their place does not move with the
-    # length of a message; the status grows to the left of them. The last of
-    # them is ⛶: after the copy comes the whole-frame switch.
-    assert actions.index('id="status"') < actions.index('id="cache"')
-    assert actions.index('id="cache"') < actions.index('id="fullscreen"')
+    assert row.index('id="status"') < row.index('id="lines"')
+    assert row.index('id="font-size"') < row.index('id="cache"')
+    assert row.index('id="font-size"') < row.index('id="fullscreen"')
+    # The last of them is ⛶: after the copy comes the whole-frame switch.
+    assert row.index('id="cache"') < row.index('id="fullscreen"')
+
+    # The buttons belong to the right group: they fade with the switches, not
+    # with the bar, and the group makes no reserve for them.
+    lines = row[row.index('<div id="lines">'):row.index("</div>", row.index('<div id="lines">'))]
+    assert 'id="cache"' in lines
+    assert 'id="fullscreen"' in lines
 
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
 
     assert re.search(r"#stage-bar \{[^}]*display: flex", css, re.S)
-    assert re.search(r"#stage-actions \{[^}]*margin-left: auto", css, re.S)
+    assert re.search(r"#status \{[^}]*margin-left: auto", css, re.S)
 
 
 def test_the_switches_close_the_top_row_without_a_reserve():
     # The bar used to reserve a fixed strip for the line switches and left a
-    # void before them. Now both live in one row: the last button of the bar
-    # ends where the toggles begin.
+    # void before them. Now both live in one row: the status ends where the
+    # toggles begin, and the frame buttons close the row behind them.
     html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
     start = html.index('id="stage-top"')
     row = html[start:html.index("</section>", start)]
