@@ -19,20 +19,28 @@
 <div id="app">
 
   <section id="home">
-    <form id="link-form">
-      <input id="link-url" type="url" inputmode="url" autocomplete="off"
-        placeholder="Link to a YouTube video or playlist">
-      <button type="submit">Add</button>
-    </form>
+    <!-- One row above the grid: the app's own sign, the search and the link
+         field. The search comes first — it is used at every visit, while a
+         link is added once — and the sign opens the row, so the page looks
+         like the app it is installed as. -->
+    <div id="home-top">
+      <img id="app-icon" class="app-icon" src="/icon-192.png" alt="">
 
-    <!-- Search across saved ones: the list grows, and finding the right video
-         by scrolling eventually takes longer than typing a couple of letters.
-         While there are no links, the field is hidden. -->
-    <input id="links-filter" type="search" autocomplete="off" hidden
-      placeholder="Search by title">
+      <!-- Search across saved ones: the list grows, and finding the right video
+           by scrolling eventually takes longer than typing a couple of letters.
+           While there are no links, the field is hidden. -->
+      <input id="links-filter" type="search" autocomplete="off" hidden
+        placeholder="Search by title">
 
-    <!-- Only this part scrolls: the link field and search above stay on
-         screen no matter how many links accumulate. -->
+      <form id="link-form">
+        <input id="link-url" type="url" inputmode="url" autocomplete="off"
+          placeholder="Link to a YouTube video or playlist">
+        <button type="submit">Add</button>
+      </form>
+    </div>
+
+    <!-- Only this part scrolls: the row above stays on screen no matter how many
+         links accumulate. -->
     <div id="library">
       <ul id="links"></ul>
     </div>

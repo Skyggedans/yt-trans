@@ -147,7 +147,8 @@ is installed into the browser's certificate store:
 
 ## Links
 
-On the home screen — a link field, a search field and a grid of cards. Each card is one saved link:
+On the home screen — one row across the top: the app's own sign, the search field and the link
+field, and under it a grid of cards. Each card is one saved link:
 a cover with the marks lying on it, and under the cover, on the dark strip — the title alone.
 The cover is taken from the daemon, which keeps it in its own cache: the page pulls nothing from
 the outside network. Only YouTube addresses are saved: the daemon will not accept a foreign

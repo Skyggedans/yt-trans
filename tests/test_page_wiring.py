@@ -591,6 +591,28 @@ def test_the_saved_links_scroll_while_the_fields_stay_in_place():
     assert re.search(r"#library \{[^}]*overflow-y: auto", css, re.S)
 
 
+def test_the_search_and_the_link_field_share_one_row():
+    # Two full-width rows took a line from the grid for nothing: the search and
+    # the link field stand in one row. The search comes first — it is used at
+    # every visit, while a link is added once — and the app's own sign opens the
+    # row.
+    html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
+
+    row = re.search(r'<div id="home-top">(.*?)</div>', html, re.S)
+
+    assert row is not None
+    body = row.group(1)
+    assert body.index('id="app-icon"') < body.index('id="links-filter"')
+    assert body.index('id="links-filter"') < body.index('id="link-form"')
+    assert 'src="/icon-192.png"' in body
+    # Both fields take half of the row; neither is a full-width row of its own.
+    assert re.search(r"#home-top \{[^}]*display: flex", css, re.S)
+    assert re.search(r"#link-form \{[^}]*flex: 1", css, re.S)
+    assert re.search(r"#links-filter \{[^}]*flex: 1", css, re.S)
+    assert not re.search(r"#links-filter \{[^}]*width: 100%", css, re.S)
+
+
 def test_the_viewer_picks_the_subtitle_size():
     # From a tablet in another room 22px is not readable, and on a phone 34px
     # does not fit. The size is chosen from several options rather than guessed

@@ -92,18 +92,37 @@ input {
   display: none;
 }
 
+/* One row above the grid: the app's sign, the search and the link field side by
+   side. Two full-width rows took a line of height from the grid for nothing.
+   Both fields share the row equally; the sign keeps its square. */
+#home-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#home-top .app-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+}
+
 #link-form {
   display: flex;
   gap: 8px;
+  flex: 1;
+  min-width: 0;
 }
 
 #link-form input {
   flex: 1;
 }
 
-/* The search field is the full width of the list, like the link field above it. */
+/* The search is the second half of the same row. */
 #links-filter {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 /* The grid: tiles, not a list. A cover says faster than a title what the video
