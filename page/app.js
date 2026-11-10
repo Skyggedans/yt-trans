@@ -1032,10 +1032,11 @@ const VIDEO_STATE_WORDS = {
   error: "did not download",
 };
 
-/** State icon into the title row: quiet, with a name for the screen reader. */
+/** State icon for the cover: quiet, with a name for the screen reader. */
 function iconStateMark(icon, label) {
   const mark = document.createElement("span");
-  // By the icon class style.css makes the check green and the floppy blue.
+  // The icon class names the glyph: the marks are one grey tone, and the shape
+  // says which one it is.
   mark.className = `state-mark is-${icon}`;
   // The mark will not tell about itself, so it has a name.
   mark.setAttribute("role", "img");

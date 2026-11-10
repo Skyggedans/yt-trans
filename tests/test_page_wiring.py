@@ -761,22 +761,26 @@ def test_the_language_toggles_and_size_list_hide_with_the_bar():
     assert "pointer-events: none" in idle.group(2)
 
 
-def test_the_list_icons_are_told_apart_by_colour():
-    # Colour answers before the word: the check is green, the trash yellow, the
-    # floppy blue, the playlist stays quiet grey.
+def test_the_list_icons_are_one_tone():
+    # One tone, told apart by the glyph: the floppy is not blue any more, the
+    # check is not green and the trash is not yellow. Over the cover the colours
+    # fought the picture, and the marks read as a row of stops rather than a
+    # quiet layer above it. The shape of the icon says which one it is.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
     css = (ROOT / "page" / "style.css").read_text(encoding="utf-8")
     root = re.search(r":root \{(.*?)\}", css, re.S).group(1)
 
-    assert "--ok:" in root
-    assert "--alert:" in root
-    assert "--copy:" in root
-    assert "--warn:" in root
+    for gone in ("--ok:", "--alert:", "--copy:", "--warn:"):
+        assert gone not in root, gone
 
-    # The icon knows whose it is: the class comes from the icon's name, not from
-    # its place in the list.
+    # The icon still knows whose it is: the class comes from the icon's name,
+    # not from its place in the list.
     assert 'mark.className = `state-mark is-${icon}`' in source
     assert "trashButton(" in source
+
+    # No mark keeps a colour of its own.
+    assert not re.search(r"\.tile \.state-mark\.is-[a-z]+ \{\s*color:", css)
+    assert not re.search(r"\.tile \.icon-only\.trash \{[^}]*color:", css)
 
     def colour(selector):
         block = re.search(re.escape(selector) + r" \{(.*?)\}", css, re.S)
@@ -786,9 +790,7 @@ def test_the_list_icons_are_told_apart_by_colour():
 
         return found.group(1)
 
-    assert colour(".tile .icon-only.trash") == "--warn"
-    assert colour(".tile .state-mark.is-check") == "--ok"
-    assert colour(".tile .state-mark.is-disk") == "--copy"
+    assert colour(".tile .icon-only") == "--muted"
     assert colour(".playlist-mark") == "--muted"
 
 

@@ -164,8 +164,9 @@ A single video opens immediately, without a screen of one item.
 The marks are the same on both screens: floppy disk — a copy already lies on the device and will
 play immediately, even without the computer; spinner — the picture is downloading; checkmark —
 the translation is already done and there is nothing to wait for; “did not download” — try again;
-“new” — the video has not been prepared yet and is waiting its turn. Colour tells them apart:
-the floppy disk is blue, the checkmark green, the trash yellow, the playlist sign grey. The trash
+“new” — the video has not been prepared yet and is waiting its turn. The marks are one quiet
+grey and are told apart by their shape — a floppy, a check, a spinner, a trash: colour over the
+cover would fight the picture. The trash
 lies over the cover's top right corner, in the same place on every card: it deletes the link
 together with its copies; on a playlist's screen it deletes only that video's copy.
 
@@ -228,7 +229,7 @@ shows a percentage, and at the end — a floppy disk with the size of the copy: 
 
 On the device remain the picture and those lines that managed to be translated by the end of the download;
 subtitles continue to be appended while you watch, and the record is supplemented along the way. In
-the grid the saved one is marked with a blue floppy disk, its card shows the size of the copy in
+the grid the saved one is marked with a floppy disk, its card shows the size of the copy in
 the bottom right corner of the cover, and it is deleted with the trash in the top right — space on
 the tablet is not infinite.
 

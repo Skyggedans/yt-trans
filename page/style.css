@@ -9,12 +9,9 @@
   --bg: #0d0d0f;
   --panel: #17171b;
   --accent: #4c8dff;
-  /* Mark colours in the list: ready — green, a YouTube video — red, a copy on
-     the device — blue, deletion — yellow. The playlist stays quiet grey. */
-  --ok: #5fcf80;
-  --alert: #ff6b6b;
-  --copy: #6fb8ff;
-  --warn: #f5c542;
+  /* The marks are one quiet tone: the icon says which one it is by its shape —
+     a floppy, a check, a spinner, a trash — and colour over the cover would
+     fight the picture it lies on. */
 }
 
 * {
@@ -259,16 +256,6 @@ input {
   display: inline-flex;
 }
 
-/* The check is a finished translation, the floppy a copy on the device: colour
-   answers before the hint is read. The spinner stays quiet. */
-.tile .state-mark.is-check {
-  color: var(--ok);
-}
-
-.tile .state-mark.is-disk {
-  color: var(--copy);
-}
-
 /* The spinner is the only moving mark: while the picture is downloading,
    motion is the answer, and the word "preparing" would have to be read in
    every tile. */
@@ -303,12 +290,6 @@ input {
    one, and it is pressed less often — a miss on it must not cost a link. */
 .tile .icon-only {
   color: var(--muted);
-}
-
-/* The trash is the only yellow button in a tile: a miss on it costs a record,
-   and the colour warns before the finger touches it. */
-.tile .icon-only.trash {
-  color: var(--warn);
 }
 
 /* The trash lies over the cover's top-right corner, in the same place on every
