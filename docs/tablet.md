@@ -162,11 +162,12 @@ with its videos; the arrow at the top returns to the grid, as does the browser's
 A single video opens immediately, without a screen of one item.
 
 The marks are the same on both screens: floppy disk — a copy already lies on the device and will
-play immediately, even without the computer; spinner — the picture is downloading; checkmark —
-the translation is already done and there is nothing to wait for; “did not download” — try again;
-“new” — the video has not been prepared yet and is waiting its turn. The marks are one quiet
-grey and are told apart by their shape — a floppy, a check, a spinner, a trash: colour over the
-cover would fight the picture. The trash
+play immediately, even without the computer; spinner — the picture is downloading or the translation
+is being prepared right now; clock — the translation is waiting its turn, while the computer is busy
+with another video; checkmark — the translation is already done and there is nothing to wait for;
+“did not download” — try again; “new” — the video has not been prepared yet and is waiting its turn.
+The marks are one quiet grey and are told apart by their shape — a floppy, a check, a spinner,
+a clock, a trash: colour over the cover would fight the picture. The trash
 lies over the cover's top right corner, in the same place on every card: it deletes the link
 together with its copies; on a playlist's screen it deletes only that video's copy.
 

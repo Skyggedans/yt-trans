@@ -2061,6 +2061,32 @@ class JobManager:
 
         return bool(payload and payload.get("cues"))
 
+    def translation_state(self, video_id: str, use_author_track: bool = True) -> str:
+        """How the card should draw the translation: done, working, queued or none.
+
+        A ready track is done; a job that is moving is working; one that waits its turn —
+        for the card (the GPU) or out a pause — is queued. No job and no track is none:
+        nobody has asked about the video yet, and the card says "new" instead.
+        A bare "not translated" is not enough: it is equally true of a running job and of
+        a video nobody has opened, and the spinner would turn on every untouched card.
+        """
+        if self.translated(video_id, use_author_track):
+            return "done"
+
+        waiting = False
+
+        for job in self.jobs_for(video_id):
+            # A finished job is over even when it left no track: an error is not work.
+            if job.finished:
+                continue
+
+            if job.stage in (Stage.QUEUED, Stage.PAUSED):
+                waiting = True
+            else:
+                return "working"
+
+        return "queued" if waiting else "none"
+
     def _cached_variant(
         self, video_id: str, use_author_track: bool, duration: float | None = None
     ) -> dict | None:

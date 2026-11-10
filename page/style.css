@@ -256,9 +256,10 @@ input {
   display: inline-flex;
 }
 
-/* The spinner is the only moving mark: while the picture is downloading,
-   motion is the answer, and the word "preparing" would have to be read in
-   every tile. */
+/* The spinner is the only moving mark: while the picture or the translation is
+   being prepared, motion is the answer, and the word "preparing" would have to
+   be read in every tile. The clock beside it is still: waiting its turn is not
+   work under way. */
 .tile .state-mark.spin .icon {
   animation: spin 1s linear infinite;
 }

@@ -440,8 +440,11 @@ async def probe_with_account(url: str, cookies: Path | None) -> dict:
 async def list_links() -> dict:
     """Links from disk; for a video link — the readiness of the picture and the translation.
 
-    Both flags are computed from the cache, and the id is taken from the address: there's
-    no trip to YouTube here, otherwise the list would wait for the network for an icon in each row.
+    Both are computed from the cache and the job registry, and the id is taken from the
+    address: there's no trip to YouTube here, otherwise the list would wait for the network
+    for an icon in each row. The translation is a word rather than a flag: the card draws
+    a spinner while the job works, a clock while it waits its turn, and a check when the track
+    is ready. translated stays beside it for a page cached by an old service worker.
     """
     items = []
 
@@ -450,9 +453,11 @@ async def list_links() -> dict:
         video_id = ytdlp.video_id_in(link.url) if link.kind == "video" else ""
 
         if video_id:
+            translation = manager.translation_state(video_id)
             data["videoId"] = video_id
             data["state"] = manager.videos.status(video_id).state
-            data["translated"] = manager.translated(video_id)
+            data["translation"] = translation
+            data["translated"] = translation == "done"
 
         items.append(data)
 
@@ -497,8 +502,9 @@ async def link_videos(link_id: str) -> dict:
 
     The list answers the question "what can be watched instantly and where not to wait
     for translation": ready — the picture is already in the cache, preparing — it's being downloaded,
-    absent — there's nothing; translated — the subtitle track is already made. Asking
-    about each video separately would mean a dozen requests per playlist opening.
+    absent — there's nothing; translation — done, working, queued or none, the same word
+    the cards on the grid use. Asking about each video separately would mean a dozen
+    requests per playlist opening.
     """
     link = next((item for item in links.load() if item.id == link_id), None)
 
@@ -510,22 +516,23 @@ async def link_videos(link_id: str) -> dict:
     except YtDlpError as exc:
         raise HTTPException(status_code=502, detail=f"failed to read the link: {exc}") from exc
 
-    videos = [
-        {
-            **video,
-            "state": (
-                manager.videos.status(video["videoId"]).state
-                if ytdlp.VIDEO_ID.match(video["videoId"])
-                else "absent"
-            ),
-            "translated": (
-                manager.translated(video["videoId"])
-                if ytdlp.VIDEO_ID.match(video["videoId"])
-                else False
-            ),
-        }
-        for video in found["videos"]
-    ]
+    videos = []
+
+    for video in found["videos"]:
+        if not ytdlp.VIDEO_ID.match(video["videoId"]):
+            videos.append({**video, "state": "absent", "translation": "none", "translated": False})
+
+            continue
+
+        translation = manager.translation_state(video["videoId"])
+        videos.append(
+            {
+                **video,
+                "state": manager.videos.status(video["videoId"]).state,
+                "translation": translation,
+                "translated": translation == "done",
+            }
+        )
 
     return {"title": found["title"], "videos": videos}
 

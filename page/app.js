@@ -64,6 +64,8 @@ const ICONS = {
   disk: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
   // Spinner: a ring with a gap — it spins while the picture is downloading.
   spinner: '<circle cx="12" cy="12" r="8" opacity=".25"/><path d="M12 4a8 8 0 0 1 8 8"/>',
+  // Clock: the translation waits its turn — the card is busy with another video.
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
   // YouTube "TV": a rounded frame with a triangle inside.
   video: '<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.2l5.5 2.8-5.5 2.8z" fill="currentColor"/>',
@@ -1032,6 +1034,15 @@ const VIDEO_STATE_WORDS = {
   error: "did not download",
 };
 
+// The translation, as the card draws it: a check when the track is ready, a
+// spinner while the job works, a clock while it waits its turn — for the card
+// to free up. The third field says whether the mark turns.
+const TRANSLATION_MARKS = {
+  done: ["check", "translation ready", false],
+  working: ["spinner", "the translation is being prepared", true],
+  queued: ["clock", "the translation is waiting its turn", false],
+};
+
 /** State icon for the cover: quiet, with a name for the screen reader. */
 function iconStateMark(icon, label) {
   const mark = document.createElement("span");
@@ -1080,12 +1091,35 @@ function stateMark(stateName) {
 }
 
 /**
- * A finished translation is a check: it answers "is there a translation to
- * wait for", not "what lies on the disk". No translation — no mark: absence
- * promises nothing.
+ * How the translation stands: done, working, queued or none. A playlist read
+ * before the field existed lies on the tablet, and the old flag still answers
+ * for it.
  */
-function translationMark(translated) {
-  return translated ? iconStateMark("check", "translation ready") : null;
+function translationState(video) {
+  return video.translation || (video.translated ? "done" : "none");
+}
+
+/**
+ * The translation mark: a check for a finished track, a spinner for a working
+ * job, a clock for one that waits its turn. The picture's spinner already says
+ * that work is under way, and a second ring next to it would be the same
+ * motion twice; a check still shows — it is not motion.
+ */
+function translationMark(translation, pictureSpins = false) {
+  if (pictureSpins && translation !== "done") {
+    return null;
+  }
+
+  const [icon, label, spins] = TRANSLATION_MARKS[translation] || [];
+
+  if (!icon) {
+    return null;
+  }
+
+  const mark = iconStateMark(icon, label);
+  mark.classList.toggle("spin", spins);
+
+  return mark;
 }
 
 /**
@@ -1112,11 +1146,15 @@ function newMark() {
  * the server promises nothing to the list, so the state "ready" gives no icon.
  */
 function videoMarks(video, onDevice = false) {
-  const untouched = video.state === "absent" && !video.translated;
+  const translation = translationState(video);
+  const untouched = video.state === "absent" && translation === "none";
+  // The copy replaces the picture's mark: while it lies on the device, no
+  // spinner of the picture is drawn, so the translation keeps its own.
+  const pictureSpins = !onDevice && video.state === "preparing";
 
   return [
     onDevice ? copyMark() : stateMark(video.state),
-    translationMark(video.translated),
+    translationMark(translation, pictureSpins),
     untouched && !onDevice ? newMark() : null,
   ].filter(Boolean);
 }

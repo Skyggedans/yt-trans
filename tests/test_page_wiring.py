@@ -463,20 +463,38 @@ def test_the_floppy_means_a_copy_on_the_device_not_the_daemons_cache():
     assert "videoMarks(video, Boolean(saved))" in child
 
 
-def test_a_finished_translation_is_a_check():
-    # The check answers a different question: the translation is already done
-    # and there is nothing to wait for. No translation — no icon either: its
-    # absence promises nothing.
+def test_a_translation_is_a_check_a_spinner_or_a_clock():
+    # The card answers about the translation the same way it does about the
+    # picture: a check for a ready track, a spinner while the job works, a
+    # clock while it waits its turn. "Not translated" alone cannot tell a
+    # working job from a video nobody has opened yet.
     source = (ROOT / "page" / "app.js").read_text(encoding="utf-8")
 
+    icons = source[source.index("const ICONS"):source.index("function iconMarkup")]
+    assert "clock:" in icons
+
+    table = source[source.index("const TRANSLATION_MARKS"):source.index("function iconStateMark")]
+    assert 'done: ["check", "translation ready"' in table
+    assert 'working: ["spinner", "the translation is being prepared", true]' in table
+    assert 'queued: ["clock", "the translation is waiting its turn"' in table
+
     mark = source[source.index("function translationMark"):source.index("function newMark")]
-    assert 'iconStateMark("check"' in mark
-    assert "translated" in mark
-    assert "translation ready" in mark
+    assert "TRANSLATION_MARKS[translation]" in mark
+    assert 'classList.toggle("spin", spins)' in mark
+    # The picture's spinner already says that work is under way: the same ring
+    # twice would only take room.
+    assert "pictureSpins" in mark
+
+    bridge = source[source.index("function translationState"):source.index("function translationMark")]
+    assert "video.translation" in bridge
+    # A playlist read before the field existed lies on the tablet: the old flag
+    # still answers for it.
+    assert "video.translated" in bridge
+    assert '"done"' in bridge
 
     marks = source[source.index("function videoMarks"):source.index("async function openLink")]
-    assert "stateMark(video.state)" in marks
-    assert "translationMark(video.translated)" in marks
+    assert "translationState(video)" in marks
+    assert "translationMark(translation, " in marks
 
 
 def test_an_untouched_video_is_marked_new():
@@ -492,7 +510,7 @@ def test_an_untouched_video_is_marked_new():
 
     marks = source[source.index("function videoMarks"):source.index("async function openLink")]
     assert 'video.state === "absent"' in marks
-    assert "!video.translated" in marks
+    assert 'translation === "none"' in marks
     assert "newMark()" in marks
 
     assert re.search(r"\.tile \.new-mark", css)

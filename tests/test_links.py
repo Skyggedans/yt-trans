@@ -315,6 +315,7 @@ async def test_a_playlist_has_no_picture_state_of_its_own(client, manager, monke
     assert "state" not in listed[0]
     # A playlist has neither its own picture nor its own translation: there is nothing to translate.
     assert "translated" not in listed[0]
+    assert "translation" not in listed[0]
     # Nor a cover of its own: the card shows the playlist sign instead.
     assert "videoId" not in listed[0]
 
@@ -401,6 +402,106 @@ async def test_a_playlist_episode_says_whether_its_translation_is_ready(
     response = await client.get(f"/v1/links/{added.json()['link']['id']}/videos")
 
     assert response.json()["videos"][0]["translated"] is True
+
+
+# The card draws the translation the way it draws the picture: a spinner while work
+# is under way, a clock while the job waits its turn, a check when the track is ready.
+# "not translated" alone is not enough — it is equally true of a video nobody has
+# asked about yet, and the card must not promise work that is not happening.
+async def test_a_running_translation_is_working(client, manager, monkeypatch):
+    from helper.jobs import Stage
+
+    probe_stub(monkeypatch, "tranwork001")
+    job = manager.get_or_create("tranwork001", "ru", True)
+    job.stage = Stage.TRANSLATING
+    await client.post("/v1/links", json={"url": "https://youtu.be/tranwork001"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "working"
+    # The track is not in the cache yet: the check waits for the finished job.
+    assert listed[0]["translated"] is False
+
+
+async def test_a_translation_waiting_for_the_card_is_queued(client, manager, monkeypatch):
+    # The viewer must tell "being translated" from "waiting its turn": the job
+    # queued for the GPU is work planned, not work under way.
+    from helper.jobs import Stage
+
+    probe_stub(monkeypatch, "tranqueue01")
+    job = manager.get_or_create("tranqueue01", "ru", True)
+    job._set_stage(Stage.QUEUED, waiting="gpu")
+    await client.post("/v1/links", json={"url": "https://youtu.be/tranqueue01"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "queued"
+
+
+async def test_a_paused_translation_waits_its_turn(client, manager, monkeypatch):
+    # A pause is the card taken away: the work is not moving until the viewer
+    # comes back, so the card shows the clock rather than the spinner.
+    from helper.jobs import Stage
+
+    probe_stub(monkeypatch, "tranpaus001")
+    job = manager.get_or_create("tranpaus001", "ru", True)
+    job._set_stage(Stage.PAUSED, message="the GPU is busy", translated=0)
+    await client.post("/v1/links", json={"url": "https://youtu.be/tranpaus001"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "queued"
+
+
+async def test_a_ready_translation_is_done(client, manager, monkeypatch):
+    probe_stub(monkeypatch, "trandone001")
+    cache_translation(manager, "trandone001")
+    await client.post("/v1/links", json={"url": "https://youtu.be/trandone001"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "done"
+
+
+async def test_a_video_nobody_asked_about_has_no_translation_state(client, manager, monkeypatch):
+    # No job and no track: nothing is being done, and the "new" mark speaks
+    # about it instead. A spinner here would spin forever.
+    probe_stub(monkeypatch, "tranquiet01")
+    await client.post("/v1/links", json={"url": "https://youtu.be/tranquiet01"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "none"
+
+
+async def test_a_finished_job_without_a_track_is_not_working(client, manager, monkeypatch):
+    # The job is over and the track is not in the cache — a failure; but the
+    # card is not a progress line, and a spinner after the end would lie.
+    from helper.jobs import Stage
+
+    probe_stub(monkeypatch, "tranerror01")
+    job = manager.get_or_create("tranerror01", "ru", True)
+    job._set_stage(Stage.ERROR, message="the translator is down", retryable=True)
+    await client.post("/v1/links", json={"url": "https://youtu.be/tranerror01"})
+
+    listed = (await client.get("/v1/links")).json()["links"]
+
+    assert listed[0]["translation"] == "none"
+
+
+async def test_a_playlist_episode_says_how_its_translation_stands(
+    client, manager, monkeypatch
+):
+    from helper.jobs import Stage
+
+    probe_stub(monkeypatch, "playwork001")
+    job = manager.get_or_create("playwork001", "ru", True)
+    job.stage = Stage.TRANSLATING
+    added = await client.post("/v1/links", json={"url": "https://youtu.be/playwork001"})
+
+    response = await client.get(f"/v1/links/{added.json()['link']['id']}/videos")
+
+    assert response.json()["videos"][0]["translation"] == "working"
 
 
 async def test_an_unknown_link_is_a_404(client):
