@@ -1093,8 +1093,10 @@ def test_the_home_is_a_grid_of_tiles_with_covers():
     assert re.search(r"#links,\s*#playlist-links \{[^}]*display: grid", css, re.S)
     assert re.search(r"grid-template-columns: repeat\(auto-fill, minmax\(220px, 1fr\)\)", css)
     assert re.search(r"\.preview \{[^}]*aspect-ratio: 16 / 9", css, re.S)
-    # The title is cut after two lines rather than pushing the marks out.
-    assert re.search(r"\.tile-title \{[^}]*-webkit-line-clamp: 2", css, re.S)
+    # The title is cut after three lines rather than run on, and a smaller type
+    # keeps the taller block from crowding the cover.
+    assert re.search(r"\.tile-title \{[^}]*-webkit-line-clamp: 3", css, re.S)
+    assert re.search(r"\.tile-title \{[^}]*font-size: 14px", css, re.S)
     # A message is not a tile: it takes the whole width above them.
     assert re.search(r"#links \.empty,\s*#playlist-links \.empty \{[^}]*grid-column: 1 / -1", css, re.S)
 

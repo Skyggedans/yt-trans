@@ -161,7 +161,9 @@ input {
   display: flex;
   flex-direction: column;
   flex: 1;
-  padding: 0;
+  /* The air under the title: kept off the title's own padding, which clips the
+     text at its edge. */
+  padding: 0 0 10px;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -227,16 +229,20 @@ input {
   right: 6px;
 }
 
-/* Two lines of the name: a third would push the marks out of the tile, and the
-   title is cut with an ellipsis rather than moved under the cover. */
+/* Three lines of the name, in a type a size smaller: a long title deserves the
+   extra line, but at the usual size three of them pushed the tile taller for
+   every card in the row. Whatever does not fit is cut with an ellipsis. The
+   bottom air lives on the tile, not here: the box clips its own text at the
+   padding edge, and a bottom padding let the first pixels of the next line
+   show through under the ellipsis. */
 .tile-title {
   display: -webkit-box;
   overflow: hidden;
-  padding: 8px 10px 10px;
-  font-size: 15px;
+  padding: 8px 10px 0;
+  font-size: 14px;
   line-height: 1.3;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .tile-time {
