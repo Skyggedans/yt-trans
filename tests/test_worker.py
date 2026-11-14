@@ -206,7 +206,9 @@ def test_result_carries_the_verdict_and_the_windows(whisper, monkeypatch):
 
     result = worker.transcribe(AUDIO, language="auto")
 
-    assert set(result) == {"language", "verdict", "detection", "duration", "model", "prompt", "cues"}
+    assert set(result) == {
+        "language", "verdict", "detection", "duration", "model", "prompt", "recovered", "cues",
+    }
     assert result["detection"] == {
         "bcmsShare": 0.97,
         "votes": 8,
@@ -214,6 +216,123 @@ def test_result_carries_the_verdict_and_the_windows(whisper, monkeypatch):
         "windows": [["sr", 0.97, 25.0]] * 8,
     }
     json.dumps(result)
+
+
+# ── a window the batched mode looped on ──────────────────────────────────
+#
+# The batched mode has no temperature fallback: a looped window is decoded once and stays
+# a loop. The daemon drops the looped sentences, and with them up to thirty seconds of the
+# dialogue the loop replaced. The worker decodes such a window again — see _recover_loops.
+
+LOOP = "Evo ih, evo ih, evo ih, evo ih, evo ih, evo ih, evo ih, evo ih."
+LONG = np.zeros(60 * SR, dtype="<f4")
+
+
+def looped(whisper, start=10.0, end=40.0) -> None:
+    """The batched pass heard the whole window as a loop: the metrics of a real one."""
+    whisper.segments = [
+        whisper.segment(start, end, LOOP, no_speech_prob=0.55, avg_logprob=-0.2, compression_ratio=3.1)
+    ]
+
+
+def test_looped_window_is_decoded_again(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    looped(whisper)
+    whisper.retry = [
+        whisper.segment(0.4, 2.5, "Stvarno si preteo."),
+        whisper.segment(2.6, 5.0, "Ne, ljudi izlaze."),
+    ]
+
+    result = worker.transcribe(LONG, language="auto")
+
+    # The loop is gone, the dialogue behind it is on the screen, and the times are the video's:
+    # the window began at 10.0, the second pass was given a moment on each side.
+    assert [(c["start"], c["end"], c["text"]) for c in result["cues"]] == [
+        (pytest.approx(0.4 + 9.8), pytest.approx(2.5 + 9.8), "Stvarno si preteo."),
+        (pytest.approx(2.6 + 9.8), pytest.approx(5.0 + 9.8), "Ne, ljudi izlaze."),
+    ]
+    assert result["recovered"] == [{"start": 10.0, "end": 40.0, "cues": 2}]
+
+
+def test_the_second_pass_drops_the_seed_and_asks_for_the_fallback(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    looped(whisper)
+    whisper.retry = [whisper.segment(0.0, 2.0, "Dobar dan.")]
+
+    worker.transcribe(LONG, language="auto", prompt_names=["Kamiondžije"])
+
+    samples, kwargs = whisper.retries[0]
+    assert samples == int((40.0 + worker.LOOP_RETRY_PAD_SECONDS) * SR) - int(
+        (10.0 - worker.LOOP_RETRY_PAD_SECONDS) * SR
+    )
+    # The seed is what a looped window repeats, and the temperature fallback is what the
+    # batched mode lacks: both are the point of the second pass.
+    assert kwargs["initial_prompt"] is None
+    assert kwargs["temperature"] == list(worker.LOOP_RETRY_TEMPERATURES)
+    assert len(kwargs["temperature"]) > 1
+    assert kwargs["condition_on_previous_text"] is False
+    assert kwargs["language"] == "sr"
+    assert kwargs["vad_filter"] is True
+
+
+def test_a_second_pass_that_loops_again_is_thrown_away(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    looped(whisper)
+    whisper.retry = [whisper.segment(0.0, 30.0, LOOP, compression_ratio=3.2)]
+
+    result = worker.transcribe(LONG, language="auto")
+
+    # As before the second pass: the daemon drops the loop, and the window stays a hole.
+    assert [c["text"] for c in result["cues"]] == [LOOP]
+    assert result["recovered"] == []
+
+
+def test_a_second_pass_that_hears_only_silence_is_thrown_away(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    looped(whisper)
+    whisper.retry = [whisper.segment(0.0, 30.0, "Hvala.", no_speech_prob=0.95, avg_logprob=-1.4)]
+
+    result = worker.transcribe(LONG, language="auto")
+
+    assert [c["text"] for c in result["cues"]] == [LOOP]
+    assert result["recovered"] == []
+
+
+def test_a_failed_second_pass_costs_only_the_window(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    looped(whisper)
+    whisper.retry_error = RuntimeError("CUDA out of memory")
+
+    result = worker.transcribe(LONG, language="auto")
+
+    assert [c["text"] for c in result["cues"]] == [LOOP]
+    assert result["recovered"] == []
+
+
+def test_windows_without_a_loop_are_not_decoded_again(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    whisper.segments = [whisper.segment(10.0, 40.0, "Dobar dan.", compression_ratio=1.4)]
+
+    result = worker.transcribe(LONG, language="auto")
+
+    assert whisper.retries == []
+    assert result["recovered"] == []
+
+
+def test_the_second_pass_is_capped(whisper, monkeypatch):
+    detector_says(monkeypatch, SERBIAN)
+    monkeypatch.setattr(worker, "LOOP_RETRY_LIMIT", 2)
+    whisper.segments = [
+        whisper.segment(i * 30.0, i * 30.0 + 30.0, LOOP, compression_ratio=3.1) for i in range(4)
+    ]
+    whisper.retry = [whisper.segment(0.0, 2.0, "Dobar dan.")]
+
+    result = worker.transcribe(np.zeros(120 * SR, dtype="<f4"), language="auto")
+
+    # Two windows were decoded again; the rest stay loops, and the daemon drops them as before.
+    assert len(whisper.retries) == 2
+    assert sum(c["text"] == LOOP for c in result["cues"]) == 2
+    assert len(result["recovered"]) == 2
 
 
 def test_unknown_pin_fails_before_the_model_loads(monkeypatch):

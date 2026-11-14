@@ -556,7 +556,9 @@ def pipeline(manager, monkeypatch):
     def translate_dual(batch, model, **kwargs):
         rig.calls.append(("translate", list(batch.cues)))
 
-        return [(f"cnr {cue}", f"ru {cue}") for cue in batch.cues]
+        # The Russian line is clean on purpose: the daemon treats a Russian field that
+        # still looks Serbian as a failed batch and sends it down the repair ladder.
+        return [(f"cnr {cue}", f"Перевод {n}") for n, cue in enumerate(batch.cues, 1)]
 
     def translate_batch(batch, model, **kwargs):
         rig.calls.append(("translate", list(batch.cues)))
@@ -593,7 +595,8 @@ def pipeline(manager, monkeypatch):
 class FakeWhisperModel:
     """WhisperModel without a card: remembers what it was built with, and always hears Serbian."""
 
-    def __init__(self, name, device, compute_type) -> None:
+    def __init__(self, whisper, name, device, compute_type) -> None:
+        self.whisper = whisper
         self.name = name
         self.device = device
         self.compute_type = compute_type
@@ -603,6 +606,27 @@ class FakeWhisperModel:
         # the best language, its share and the whole distribution. Task 5 checks windows and voices
         # with its own tests, on its own model stub.
         return "sr", 1.0, [("sr", 1.0)]
+
+    def transcribe(self, audio, **kwargs):
+        """The sequential pass the worker decodes a looped window with (see worker._decode_again)."""
+        from faster_whisper.transcribe import TranscriptionInfo
+
+        self.whisper.retries.append((len(audio), kwargs))
+
+        if self.whisper.retry_error is not None:
+            raise self.whisper.retry_error
+
+        seconds = len(audio) / 16000
+
+        return iter(self.whisper.retry), TranscriptionInfo(
+            language=kwargs.get("language"),
+            language_probability=1.0,
+            duration=seconds,
+            duration_after_vad=seconds,
+            all_language_probs=None,
+            transcription_options=None,
+            vad_options=None,
+        )
 
 
 class FakeBatchedPipeline:
@@ -644,11 +668,17 @@ class FakeWhisper:
 
     def __init__(self) -> None:
         self.segments: list = []
+        # What the sequential pass over a looped window hears, and the calls it was asked with:
+        # (samples it got, keyword arguments).
+        self.retry: list = []
+        self.retries: list[tuple[int, dict]] = []
+        # When set, the sequential pass raises it: a second pass that itself failed.
+        self.retry_error: BaseException | None = None
         self.model: FakeWhisperModel | None = None
         self.kwargs: dict | None = None
 
     def build_model(self, model_size_or_path, device="auto", compute_type="default", **kwargs):
-        self.model = FakeWhisperModel(model_size_or_path, device, compute_type)
+        self.model = FakeWhisperModel(self, model_size_or_path, device, compute_type)
 
         return self.model
 

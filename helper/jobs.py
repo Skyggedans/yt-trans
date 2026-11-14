@@ -1337,6 +1337,15 @@ class JobRunner:
         for reason, text in dropped:
             log.info("dropped %s (%s): %s", job.video_id, reason, text)
 
+        # The windows the worker decoded again after a loop: without this line the rescued
+        # dialogue looks like text that came from nowhere, and there is nothing to compare
+        # the recovered windows with on the screen.
+        for window in result.get("recovered") or []:
+            log.info(
+                "recovered %s (повтор): %.1f–%.1f s, %d cues",
+                job.video_id, window["start"], window["end"], window["cues"],
+            )
+
         # The JobCue indices stay contiguous: the filtering goes before _to_job_cues, and
         # _next_batch and _context_for rely on index.
         job.cues = self._to_job_cues(cues)
@@ -1663,9 +1672,20 @@ class JobRunner:
         """
         if self._config.translator.study_language:
             pairs = await asyncio.to_thread(translate_dual, batch, self._mt_model)
+            remarks = validate_dual(pairs, batch.cues)
 
-            for reason in validate_dual(pairs, batch.cues):
-                log.info("batch: %s", reason)
+            for remark in remarks:
+                log.info("batch: %s", remark.text)
+
+            # The Russian line came back empty or not Russian at all. This is what the
+            # viewer sees as the translation, and it must not go to the screen as is:
+            # raising sends the batch into the repair ladder above, which redoes it in
+            # smaller pieces — with less source per request the model stops copying it.
+            # A cue that fails even alone is marked failed and shows its source text.
+            fatal = [remark.text for remark in remarks if remark.fatal]
+
+            if fatal:
+                raise TranslateError("; ".join(fatal))
 
             return pairs
 
@@ -1694,12 +1714,28 @@ class JobRunner:
         held.check()
 
         if len(cues) == 1:
-            return [("", "")]
+            # One attempt of its own: the batch may have failed on a neighbour, and
+            # marking this cue failed without asking would cost a line that translates
+            # fine alone. At temperature 0 this is the last new input left to try.
+            batch = Batch(cues=[cues[0].src], title=job.info.title if job.info else "")
+
+            try:
+                return await self._translate_once(batch, cues)
+            except RETRYABLE:
+                return [("", "")]
 
         middle = len(cues) // 2
         out: list[tuple[str, str]] = []
 
         for half in (cues[:middle], cues[middle:]):
+            # A single cue gets its one attempt through the branch above, not here:
+            # a failed attempt followed by a recursive second one would ask the same
+            # question of the model twice at the same temperature and cost a request.
+            if len(half) == 1:
+                out += await self._translate_halves(half, job, held)
+
+                continue
+
             batch = Batch(cues=[c.src for c in half], title=job.info.title if job.info else "")
 
             try:

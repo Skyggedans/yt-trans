@@ -29,7 +29,7 @@ import numpy as np
 
 import helper.env  # noqa: F401  — steers the weights cache off the ramdisk, mandatory before faster_whisper
 
-from helper.asr.prompt import initial_prompt
+from helper.asr.prompt import initial_prompt, segment_verdict
 
 # Named lang, not language: the transcribe parameters are named language and hint
 # and would shadow inside it both the module itself and its function hint.
@@ -43,6 +43,34 @@ SAMPLE_RATE = lang.SAMPLE_RATE
 # evaluation, and turbo degrades most strongly precisely on low-resource languages.
 # We work in batch, not in real time — there's nothing to save seconds on.
 DEFAULT_MODEL = "large-v3"
+
+# The same VAD in both passes: the second one must hear what the first heard, otherwise a
+# window it cut for speech would come back as music to hallucinate on.
+VAD_PARAMETERS = dict(
+    threshold=0.5,
+    min_speech_duration_ms=250,
+    # The default 2000 ms glue across natural utterance boundaries, and 400 ms of
+    # padding smears the starts. For subtitles it needs to be tighter.
+    min_silence_duration_ms=500,
+    # Serbian is highly inflective: a clipped ending changes the case, and the
+    # translator then confidently produces a smooth but incorrect phrase.
+    speech_pad_ms=200,
+)
+
+# The batched mode accepts the temperature fallback and doesn't apply it ("Unused
+# Arguments" in its docstring): a window it looped on is decoded once and stays a loop.
+# Sequential mode re-decodes at the next temperature until the text stops repeating —
+# that is the whole point of the second pass, so the list is spelled out here.
+LOOP_RETRY_TEMPERATURES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+
+# The window's boundary is where the batched mode cut it, not where the speech is: a
+# moment on each side so that a word at the edge is not clipped.
+LOOP_RETRY_PAD_SECONDS = 0.2
+
+# A pathological recording must not turn the second pass into a second recognition: a
+# loop in every window would cost as much as the first pass again. Beyond this many
+# windows the looped ones stay as they were, and the daemon drops them as before.
+LOOP_RETRY_LIMIT = 40
 
 
 def _speech_seconds(audio: np.ndarray) -> float:
@@ -130,6 +158,101 @@ def _cue(segment) -> dict:
     }
 
 
+def _decode_again(
+    model, audio: np.ndarray, cue: dict, *, language: str, hotwords: str | None
+) -> list[dict] | None:
+    """The window as a sequential pass hears it; None — it looped again or heard nothing.
+
+    The same audio, without the two handicaps of the batched pass: the missing temperature
+    fallback and the seed, which is what a looped window repeats in the first place.
+    Times come back in the window's own frame and are shifted to the video's.
+    """
+    start = max(0, int((cue["start"] - LOOP_RETRY_PAD_SECONDS) * SAMPLE_RATE))
+    end = min(audio.size, int((cue["end"] + LOOP_RETRY_PAD_SECONDS) * SAMPLE_RATE))
+
+    if end - start < SAMPLE_RATE // 2:
+        return None
+
+    try:
+        segments, _ = model.transcribe(
+            audio[start:end],
+            language=language,
+            task="transcribe",
+            beam_size=5,
+            temperature=list(LOOP_RETRY_TEMPERATURES),
+            # A loop lives in the context: carrying it into the next window only spreads it.
+            condition_on_previous_text=False,
+            word_timestamps=True,
+            vad_filter=True,
+            vad_parameters=dict(VAD_PARAMETERS),
+            # No seed: see the docstring.
+            initial_prompt=None,
+            hotwords=hotwords,
+        )
+        heard = [_cue(segment) for segment in segments]
+    except Exception:  # noqa: BLE001 — a failed second pass must not cost the whole recognition
+        return None
+
+    offset = start / SAMPLE_RATE
+
+    for piece in heard:
+        piece["start"] += offset
+        piece["end"] += offset
+
+        for word in piece["words"]:
+            word["start"] += offset
+            word["end"] += offset
+
+    heard = [piece for piece in heard if piece["text"]]
+
+    # Still a loop, or nothing but silence: the second pass is no better than the first.
+    # The original stays and the daemon's verdict on it is the same as before.
+    if not heard or any(segment_verdict(piece) == "повтор" for piece in heard):
+        return None
+
+    if all(segment_verdict(piece) == "тишина" for piece in heard):
+        return None
+
+    return heard
+
+
+def _recover_loops(
+    model, audio: np.ndarray, cues: list[dict], *, language: str, hotwords: str | None
+) -> tuple[list[dict], list[dict]]:
+    """Give the windows the batched mode looped on a second pass.
+
+    A loop is not a property of the speech: the model got stuck, and the repeated words
+    that stand in place of the dialogue are thrown away by the daemon
+    (helper.jobs.asr_cues). The window then stays a hole — up to thirty seconds of real
+    dialogue missing from the subtitles. Decoding the same audio again, sequentially and
+    without the seed, nearly always breaks the loop, and the dialogue comes back.
+
+    Returns what the daemon will see, and the recovered windows for its log.
+    """
+    cues_out: list[dict] = []
+    recovered: list[dict] = []
+    left = LOOP_RETRY_LIMIT
+
+    for cue in cues:
+        if segment_verdict(cue) != "повтор" or left <= 0:
+            cues_out.append(cue)
+
+            continue
+
+        left -= 1
+        again = _decode_again(model, audio, cue, language=language, hotwords=hotwords)
+
+        if again is None:
+            cues_out.append(cue)
+
+            continue
+
+        cues_out.extend(again)
+        recovered.append({"start": cue["start"], "end": cue["end"], "cues": len(again)})
+
+    return cues_out, recovered
+
+
 def transcribe(
     audio: np.ndarray,
     *,
@@ -176,22 +299,19 @@ def transcribe(
         # looping sentences (helper.jobs.asr_cues); every discard is visible in the log.
         word_timestamps=True,
         vad_filter=vad_filter,
-        vad_parameters=dict(
-            threshold=0.5,
-            min_speech_duration_ms=250,
-            # The default 2000 ms glue across natural utterance boundaries, and 400 ms of
-            # padding smears the starts. For subtitles it needs to be tighter.
-            min_silence_duration_ms=500,
-            # Serbian is highly inflective: a clipped ending changes the case, and the
-            # translator then confidently produces a smooth but incorrect phrase.
-            speech_pad_ms=200,
-        ),
+        vad_parameters=dict(VAD_PARAMETERS),
         initial_prompt=prompt,
         hotwords=hotwords,
         batch_size=batch_size,
     )
 
-    cues = [_cue(segment) for segment in segments]
+    cues, recovered = _recover_loops(
+        model,
+        audio,
+        [_cue(segment) for segment in segments],
+        language=verdict.effective,
+        hotwords=hotwords,
+    )
 
     return {
         # The language with which recognition was done: the daemon latinizes the utterances by it.
@@ -211,6 +331,9 @@ def transcribe(
         "duration": info.duration,
         "model": model_name,
         "prompt": prompt,
+        # The windows the second pass rescued: the daemon writes them to its log, the way
+        # it writes every discarded one.
+        "recovered": recovered,
         "cues": [c for c in cues if c["text"]],
     }
 

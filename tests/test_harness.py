@@ -80,7 +80,7 @@ async def test_pipeline_runs_an_asr_video_to_done(manager, pipeline):
     assert worker.args[:3] == [sys.executable, "-m", "helper.asr.worker"]
     assert worker.input == pipeline.audio.tobytes()
     assert [(cue.src, cue.lines, cue.study) for cue in job.cues] == [
-        ("Dobar dan.", ["ru Dobar dan."], "cnr Dobar dan."),
+        ("Dobar dan.", ["Перевод 1"], "cnr Dobar dan."),
     ]
     # Graphics card discipline: the translator is unloaded before the slot for Whisper, and the phases take it in turn.
     assert [call[0] for call in pipeline.lease.calls] == [

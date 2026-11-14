@@ -399,7 +399,26 @@ def alignment_shifted(sources: list[str], outputs: list[str]) -> bool:
     return scored >= 6 and drifted / scored > DRIFT_RATIO
 
 
-def validate_dual(pairs: list[tuple[str, str]], sources: list[str] | None = None) -> list[str]:
+@dataclass(frozen=True)
+class Remark:
+    """A validator's remark on a batch: what is wrong and whether the batch must be redone.
+
+    Fatal — the Russian line on the screen is broken: empty or not Russian at all. The
+    repair ladder (helper.jobs.JobRunner._translate) redoes such a batch in smaller pieces;
+    the pieces that still fail go to the screen marked as failures, with the source text
+    instead of a plausible-looking wrong line. Smaller batches are what fixes this case:
+    with less source in one request the model stops copying it.
+    The rest are remarks for the log. Redoing a batch over Montenegrin style or drift costs
+    more attempts than it is worth, and at temperature 0 the same batch comes back the same.
+    """
+
+    text: str
+    fatal: bool = False
+
+
+def validate_dual(
+    pairs: list[tuple[str, str]], sources: list[str] | None = None
+) -> list[Remark]:
     """Check both fields by different measures. Returns a list of remarks on the batch.
 
     The measures must be different. The Serbian-leak detector into Russian is perfectly
@@ -408,32 +427,46 @@ def validate_dual(pairs: list[tuple[str, str]], sources: list[str] | None = None
     mandatory there, and about lowercase Latin words, i.e. about every Montenegrin word.
     Pointed in the wrong direction, it would mark a hundred percent of correct output as
     defective and drive the repair ladder into an empty loop.
+
+    The Russian field is the only fatal one: an empty or Serbian `ruski` line is what the
+    viewer actually sees as Russian, and a smaller batch is a real chance to fix it.
     """
     from helper.montenegrin import check as check_montenegrin
 
-    problems: list[str] = []
+    problems: list[Remark] = []
 
     # Montenegrin is checked over the whole batch: a short utterance may
     # contain no word with yat, and judging by it is meaningless.
     montenegrin = check_montenegrin(" ".join(me for me, _ in pairs))
 
     if montenegrin:
-        problems.append(f"Montenegrin: {montenegrin}")
+        problems.append(Remark(f"Montenegrin: {montenegrin}"))
 
     leaked = sum(1 for _, ru in pairs if ru.strip() and looks_untranslated(ru))
 
     if leaked:
-        problems.append(f"the ruski field is not Russian text: {leaked} of {len(pairs)}")
+        problems.append(
+            Remark(f"the ruski field is not Russian text: {leaked} of {len(pairs)}", fatal=True)
+        )
 
-    empty = sum(1 for me, ru in pairs if not me.strip() or not ru.strip())
+    empty_ru = sum(1 for _, ru in pairs if not ru.strip())
 
-    if empty:
-        problems.append(f"empty fields: {empty}")
+    if empty_ru:
+        problems.append(Remark(f"empty ruski fields: {empty_ru} of {len(pairs)}", fatal=True))
+
+    # The study line is the second one on the screen, and the overlay falls back to the
+    # translation alone: a missing Montenegrin line degrades the mode but does not lie.
+    empty_me = sum(1 for me, _ in pairs if not me.strip())
+
+    if empty_me:
+        problems.append(Remark(f"empty crnogorski fields: {empty_me} of {len(pairs)}"))
 
     if sources and alignment_shifted(sources, [me for me, _ in pairs]):
         problems.append(
-            "the output drifted relative to the source: utterances merged, "
-            "and the subtitle will show the neighbouring one"
+            Remark(
+                "the output drifted relative to the source: utterances merged, "
+                "and the subtitle will show the neighbouring one"
+            )
         )
 
     return problems

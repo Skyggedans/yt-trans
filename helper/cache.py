@@ -32,7 +32,11 @@ from helper.env import CACHE_DIR, TRACKS_DIR
 # the cache outgrows the budget.
 # 2 — "Source language": the detector always, seeding by language, silence filters,
 # repeats and echo, abbreviations in the cutting.
-PROMPT_VERSION = 2
+# 3 — a window the batched pass looped on is decoded a second time
+# (helper.asr.worker._recover_loops) instead of staying a hole in the subtitles.
+# 4 — a batch whose Russian line came back empty or not Russian is redone in smaller
+# pieces (helper.jobs.JobRunner._translate) instead of going to the screen as is.
+PROMPT_VERSION = 4
 
 # On-disk record format: bump when what put writes changes.
 # 2 — the record carries language and pin instead of source_lang and target_lang.
